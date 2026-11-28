@@ -29,7 +29,6 @@ idealab/
 
 ## Documentation Index
 
-- **[Project Plan & Team Roles](docs/PROJECT_PLAN.md)** — Role split for the 4-member team, phased milestones, and deliverables.
 - **[System Architecture](docs/ARCHITECTURE.md)** — Hardware/software architecture, two-way touch/app sync, and offline behavior.
 - **[Wiring, Pinout & Safety](docs/WIRING_AND_PINOUT.md)** — Safe ESP32 GPIO assignments, HLK-PM01 power budget warnings, and mains AC safety rules.
 - **[Bill of Materials (BOM)](docs/BOM.md)** — What we already have vs. what else we need to procure/fabricate.
