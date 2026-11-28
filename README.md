@@ -1,0 +1,35 @@
+# Smart Room Lighting Control Panel (Project ID: 106)
+
+A retrofit smart wall switch panel that lets you control up to 4 room lights both **manually via capacitive touch** and **remotely via the Blynk IoT app**, with real-time two-way state sync and full offline manual fallback.
+
+## Project Spec
+
+| Field | Details |
+| :--- | :--- |
+| **Project ID** | `106` |
+| **Project Title** | Smart Room Lighting Control Panel |
+| **Fabrication & CAD Stack** | Laser-cut wall switch plate (acrylic), 3D-printed mounting box |
+| **Electronics & Software Stack** | ESP32, 4-Channel 5V Relay Module (Optocoupler) / Relay Array PCB, 4× TTP223 Capacitive Touch Sensors, HLK-PM01 AC-DC 5V Module, Blynk IoT |
+| **Key Innovation Deliverable** | Retrofit touch panel controlling home lights manually & via IoT app |
+
+## Repository Structure
+
+```text
+idealab/
+├── README.md                  # Project overview & quick links
+├── docs/
+│   ├── PROJECT_PLAN.md        # 4-person team roles, phases, milestones & task tracker
+│   ├── ARCHITECTURE.md        # System block diagram, state sync flow & design decisions
+│   ├── WIRING_AND_PINOUT.md   # ESP32 GPIO map, power notes & AC mains safety checklist
+│   └── BOM.md                 # Components on hand + recommended additional safety/assembly parts
+├── firmware/                  # ESP32 firmware (Blynk + TTP223 + Relay control)
+├── hardware/                  # Schematics, PCB layout (KiCad / EasyEDA)
+└── cad/                       # Laser-cut faceplate (SVG/DXF) & 3D mounting box (STEP/STL)
+```
+
+## Documentation Index
+
+- **[Project Plan & Team Roles](docs/PROJECT_PLAN.md)** — Role split for the 4-member team, phased milestones, and deliverables.
+- **[System Architecture](docs/ARCHITECTURE.md)** — Hardware/software architecture, two-way touch/app sync, and offline behavior.
+- **[Wiring, Pinout & Safety](docs/WIRING_AND_PINOUT.md)** — Safe ESP32 GPIO assignments, HLK-PM01 power budget warnings, and mains AC safety rules.
+- **[Bill of Materials (BOM)](docs/BOM.md)** — What we already have vs. what else we need to procure/fabricate.

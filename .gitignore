@@ -1,0 +1,32 @@
+# OS & Editor
+.DS_Store
+Thumbs.db
+*.swp
+.vscode/
+.idea/
+
+# PlatformIO / Arduino
+.pio/
+build/
+*.bin
+*.elf
+*.hex
+
+# Secrets (Wi-Fi & Blynk tokens — never commit!)
+firmware/**/secrets.h
+firmware/**/config_local.h
+.env
+
+# KiCad temporary & backup files
+*-backups/
+*.lck
+*.kicad_pcb-bak
+*.kicad_sch-bak
+fp-info-cache
+
+# CAD temporary files
+*.bak
+~$*
+
+# Local-only project planning
+docs/PROJECT_PLAN.md
