@@ -18,7 +18,7 @@ A retrofit smart wall switch panel that lets you control up to 4 room lights bot
 idealab/
 ├── README.md                  # Project overview & quick links
 ├── docs/
-│   ├── PROJECT_PLAN.md        # 4-person team roles, phases, milestones & task tracker
+│   ├── BEGINNER_GUIDE.md      # Plain-English guide & step-by-step build roadmap
 │   ├── ARCHITECTURE.md        # System block diagram, state sync flow & design decisions
 │   ├── WIRING_AND_PINOUT.md   # ESP32 GPIO map, power notes & AC mains safety checklist
 │   └── BOM.md                 # Components on hand + recommended additional safety/assembly parts
@@ -29,6 +29,7 @@ idealab/
 
 ## Documentation Index
 
+- **[Beginner's Complete Guide](docs/BEGINNER_GUIDE.md)** — Plain-English explanation of what we're building, what each component does, and the step-by-step build roadmap.
 - **[System Architecture](docs/ARCHITECTURE.md)** — Hardware/software architecture, two-way touch/app sync, and offline behavior.
 - **[Wiring, Pinout & Safety](docs/WIRING_AND_PINOUT.md)** — Safe ESP32 GPIO assignments, HLK-PM01 power budget warnings, and mains AC safety rules.
 - **[Bill of Materials (BOM)](docs/BOM.md)** — What we already have vs. what else we need to procure/fabricate.
