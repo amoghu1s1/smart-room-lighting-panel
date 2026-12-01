@@ -21,6 +21,7 @@ idealab/
 │   ├── BEGINNER_GUIDE.md      # Plain-English guide & step-by-step build roadmap
 │   ├── ARCHITECTURE.md        # System block diagram, state sync flow & design decisions
 │   ├── WIRING_AND_PINOUT.md   # ESP32 GPIO map, power notes & AC mains safety checklist
+│   ├── HARDWARE_INTEGRATION.md # Step-by-step bench bring-up, assembly & 230V demo rig guide
 │   ├── BLYNK_SETUP.md         # Step-by-step Blynk Cloud & mobile app setup (V0-V6)
 │   └── BOM.md                 # Components on hand + recommended additional safety/assembly parts
 ├── firmware/
@@ -37,6 +38,7 @@ idealab/
 - **[Beginner's Complete Guide](docs/BEGINNER_GUIDE.md)** — Plain-English explanation of what we're building, what each component does, and the step-by-step build roadmap.
 - **[System Architecture](docs/ARCHITECTURE.md)** — Hardware/software architecture, two-way touch/app sync, and offline behavior.
 - **[Wiring, Pinout & Safety](docs/WIRING_AND_PINOUT.md)** — Safe ESP32 GPIO assignments, HLK-PM01 power budget warnings, and mains AC safety rules.
+- **[Hardware Integration & Assembly Guide](docs/HARDWARE_INTEGRATION.md)** — Phase-by-phase guide to wire, bench-test, enclose, and integrate the firmware with real hardware & 230V AC demo bulbs.
 - **[Blynk IoT Setup Guide](docs/BLYNK_SETUP.md)** — Step-by-step guide to configure datastreams `V0`–`V6`, mobile dashboard, and `secrets.h`.
 - **[Bill of Materials (BOM)](docs/BOM.md)** — What we already have vs. what else we need to procure/fabricate.
 - **[Firmware Guide](firmware/smart_lighting_panel/README.md)** — Running Stage 2 in Wokwi or flashing the real ESP32 in Arduino IDE.
