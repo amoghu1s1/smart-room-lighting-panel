@@ -1,0 +1,2047 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>3D Smart Room Lighting Assembly &amp; Simulator — Project 106</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--background, #090d16);
+      color: var(--foreground, #e5e7eb);
+    }
+    .app-card {
+      background: var(--card, #101624);
+      border: 1px solid var(--border, rgba(148, 163, 184, 0.22));
+      border-radius: 14px;
+    }
+    .app-subtle {
+      background: var(--content, #0c1220);
+      border: 1px solid var(--card-border, rgba(148, 163, 184, 0.18));
+    }
+    .muted-txt { color: var(--muted-foreground, #94a3b8); }
+    .fg-txt { color: var(--foreground, #e5e7eb); }
+    .tabular { font-variant-numeric: tabular-nums; }
+    .stage-wrap {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    .stage-wrap canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    #overlay2d { pointer-events: none; }
+    .pulse-ring { animation: pulseRing 0.5s ease-out; }
+    @keyframes pulseRing {
+      0% { box-shadow: 0 0 0 0 rgba(56, 189, 248, 0.65); }
+      100% { box-shadow: 0 0 0 10px rgba(56, 189, 248, 0); }
+    }
+  </style>
+</head>
+<body class="bg-[var(--background,#090d16)] text-[var(--foreground,#e5e7eb)] antialiased min-h-screen">
+  <div class="max-w-[1480px] mx-auto p-3 sm:p-4 space-y-3">
+
+    <!-- Top Control Bar -->
+    <header class="app-card px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-2.5 h-2.5 rounded-full bg-sky-400 shadow-[0_0_8px_#38bdf8] shrink-0"></div>
+        <div class="min-w-0">
+          <h1 class="text-sm font-semibold leading-tight fg-txt truncate">Project 106 — 3D Assembly &amp; Lighting Simulator</h1>
+          <p class="text-xs muted-txt truncate">
+            160 &times; 110 &times; 50 mm PLA box &bull; Accurate 230V AC / 5V / 3.3V / GPIO wiring &bull; Drag to orbit, click/hold 3D pads
+          </p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-1.5 text-xs">
+        <div class="flex items-center rounded-lg overflow-hidden border border-[var(--border,rgba(148,163,184,0.25))]">
+          <button data-view="room" class="view-btn px-2.5 py-1.5 font-medium transition cursor-pointer">Room</button>
+          <button data-view="front" class="view-btn px-2.5 py-1.5 font-medium transition cursor-pointer">Panel</button>
+          <button data-view="xray" class="view-btn px-2.5 py-1.5 font-medium transition cursor-pointer">X-Ray</button>
+          <button data-view="exploded" class="view-btn px-2.5 py-1.5 font-medium transition cursor-pointer">Exploded</button>
+          <button data-view="assembly" class="view-btn px-2.5 py-1.5 font-medium transition cursor-pointer">Inside Wiring</button>
+        </div>
+
+        <label class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-[var(--border,rgba(148,163,184,0.25))] muted-txt">
+          <span>Explode</span>
+          <input id="explodeSlider" type="range" min="0" max="100" value="0" class="w-16 accent-sky-400 cursor-pointer" />
+        </label>
+
+        <button id="labelsBtn" class="px-2.5 py-1.5 rounded-lg border border-[var(--border,rgba(148,163,184,0.25))] muted-txt hover:fg-txt font-medium transition cursor-pointer">
+          Labels: Auto
+        </button>
+
+        <button id="soundBtn" class="px-2.5 py-1.5 rounded-lg border border-sky-500/40 bg-sky-500/10 text-sky-400 font-medium transition cursor-pointer">
+          Sound: ON
+        </button>
+
+        <button id="wifiBtn" class="px-2.5 py-1.5 rounded-lg border font-medium transition cursor-pointer flex items-center gap-1.5">
+          <span id="wifiDot" class="w-2 h-2 rounded-full bg-emerald-400"></span>
+          <span id="wifiLabel">Wi-Fi ON</span>
+        </button>
+
+        <button id="rebootBtn" class="px-2.5 py-1.5 rounded-lg border border-[var(--border,rgba(148,163,184,0.25))] fg-txt hover:border-amber-400/60 font-medium transition cursor-pointer">
+          Reboot
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Workspace -->
+    <div class="grid grid-cols-1 lg:grid-cols-[1fr_365px] gap-3 items-start">
+
+      <!-- Left: GPU WebGL 3D Viewport + Circuit Layer Filter + Serial Monitor -->
+      <div class="space-y-3 min-w-0">
+        <div class="app-card relative overflow-hidden h-[460px] sm:h-[560px]">
+          <div class="stage-wrap" id="stageWrap">
+            <canvas id="glCanvas"></canvas>
+            <canvas id="overlay2d"></canvas>
+          </div>
+
+          <!-- Top Floating HUD -->
+          <div class="pointer-events-none absolute top-3 left-3 right-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div class="flex flex-wrap items-center gap-2 pointer-events-auto">
+              <div class="flex items-center rounded-lg overflow-hidden bg-slate-950/80 border border-slate-700/80 backdrop-blur-md">
+                <button data-net="all" class="net-btn px-2 py-1 font-medium cursor-pointer transition">All Circuits</button>
+                <button data-net="ac" class="net-btn px-2 py-1 font-medium cursor-pointer transition">230V AC</button>
+                <button data-net="power" class="net-btn px-2 py-1 font-medium cursor-pointer transition">5V / 3.3V Rail</button>
+                <button data-net="gpio" class="net-btn px-2 py-1 font-medium cursor-pointer transition">ESP32 GPIOs</button>
+              </div>
+              <span id="holdBadge" class="hidden px-2.5 py-1 rounded-lg bg-amber-400 text-slate-950 font-semibold shadow-lg">
+                Holding Touch 1 (2s All Off)...
+              </span>
+            </div>
+            <span id="rendererBadge" class="px-2 py-1 rounded-lg bg-slate-950/75 text-slate-300 border border-slate-700/70 backdrop-blur-md font-mono">
+              WebGL GPU
+            </span>
+          </div>
+
+          <!-- Bottom Floating HUD -->
+          <div class="absolute bottom-3 left-3 right-3 flex flex-wrap items-center justify-between gap-2 pointer-events-none text-xs">
+            <div class="px-2.5 py-1.5 rounded-lg bg-slate-950/80 text-slate-300 border border-slate-700/70 backdrop-blur-md flex flex-wrap items-center gap-3">
+              <span class="flex items-center gap-1.5">
+                <span id="gpio2LedHud" class="w-2 h-2 rounded-full bg-sky-400"></span>
+                <span>GPIO 2: <strong id="gpio2Text" class="text-white">Solid (Blynk OK)</strong></span>
+              </span>
+              <span class="hidden sm:inline text-slate-600">|</span>
+              <span class="hidden sm:inline tabular">Relays: <strong id="activeRelayCount" class="text-white">0 / 4</strong></span>
+              <span class="hidden md:inline text-slate-600">|</span>
+              <span class="hidden md:inline" id="netLegend">
+                <span class="text-amber-500 font-semibold">Brown=L</span> &middot;
+                <span class="text-sky-400 font-semibold">Blue=N</span> &middot;
+                <span class="text-orange-400 font-semibold">Switched=NO</span> &middot;
+                <span class="text-red-400 font-semibold">5V</span> &middot;
+                <span class="text-emerald-400 font-semibold">Relay GPIO</span> &middot;
+                <span class="text-cyan-300 font-semibold">Touch/3.3V</span>
+              </span>
+            </div>
+            <div class="pointer-events-auto flex items-center gap-1">
+              <button id="resetCamBtn" title="Reset camera (R)" class="px-2.5 py-1 rounded-lg bg-slate-950/85 text-slate-200 border border-slate-700 hover:border-slate-500 cursor-pointer">Reset</button>
+              <button id="zoomOutBtn" title="Zoom out" class="px-2.5 py-1 rounded-lg bg-slate-950/85 text-slate-200 border border-slate-700 hover:border-slate-500 cursor-pointer">&minus;</button>
+              <button id="zoomInBtn" title="Zoom in" class="px-2.5 py-1 rounded-lg bg-slate-950/85 text-slate-200 border border-slate-700 hover:border-slate-500 cursor-pointer">+</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Serial Monitor CLI (115200 baud) -->
+        <div class="app-card overflow-hidden">
+          <div class="px-3 py-2 border-b border-[var(--card-border,rgba(148,163,184,0.18))] flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div class="flex items-center gap-2 font-medium fg-txt">
+              <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+              <span>ESP32 Serial Monitor (115200 baud)</span>
+            </div>
+            <div class="flex flex-wrap items-center gap-1.5 muted-txt">
+              <span>Quick:</span>
+              <button data-cli="scene 1" class="cli-chip px-2 py-0.5 rounded border border-[var(--border,rgba(148,163,184,0.25))] fg-txt hover:border-sky-400 cursor-pointer">scene 1</button>
+              <button data-cli="scene 2" class="cli-chip px-2 py-0.5 rounded border border-[var(--border,rgba(148,163,184,0.25))] fg-txt hover:border-sky-400 cursor-pointer">scene 2</button>
+              <button data-cli="status" class="cli-chip px-2 py-0.5 rounded border border-[var(--border,rgba(148,163,184,0.25))] fg-txt hover:border-sky-400 cursor-pointer">status</button>
+              <button data-cli="off" class="cli-chip px-2 py-0.5 rounded border border-[var(--border,rgba(148,163,184,0.25))] fg-txt hover:border-sky-400 cursor-pointer">off</button>
+              <button id="clearSerialBtn" class="px-2 py-0.5 rounded border border-[var(--border,rgba(148,163,184,0.25))] muted-txt hover:fg-txt cursor-pointer">Clear</button>
+            </div>
+          </div>
+          <pre id="serialLog" class="h-32 overflow-y-auto p-3 m-0 text-xs font-mono leading-relaxed bg-slate-950 text-emerald-300 whitespace-pre-wrap"></pre>
+          <form id="serialForm" class="flex border-t border-[var(--card-border,rgba(148,163,184,0.18))]">
+            <input id="serialInput" type="text" placeholder="Type ESP32 command: 1-4, on, off, scene 0..3, status, help"
+              class="flex-1 px-3 py-2 text-xs font-mono bg-transparent fg-txt placeholder:text-slate-500 focus:outline-none" />
+            <button type="submit" class="px-3.5 py-2 text-xs font-medium bg-sky-500/20 text-sky-400 hover:bg-sky-500/30 border-l border-[var(--card-border,rgba(148,163,184,0.18))] cursor-pointer">
+              Send
+            </button>
+          </form>
+        </div>
+      </div>
+
+      <!-- Right Column: Blynk Smartphone UI + Assembly Pinout Reference -->
+      <div class="space-y-3 min-w-0">
+
+        <!-- Smartphone Frame -->
+        <div class="app-card p-3 space-y-3" id="blynkCard">
+          <div class="flex items-center justify-between text-xs muted-txt px-1">
+            <span class="font-mono font-semibold" id="phoneClock">20:05</span>
+            <div class="w-16 h-1.5 rounded-full bg-slate-700/60"></div>
+            <span class="flex items-center gap-1.5">
+              <span id="phoneWifiIcon" class="text-emerald-400 font-semibold">Wi-Fi</span>
+              <span>94%</span>
+            </span>
+          </div>
+
+          <div class="flex items-center justify-between border-b border-[var(--card-border,rgba(148,163,184,0.18))] pb-2">
+            <div>
+              <div class="flex items-center gap-1.5">
+                <span class="text-xs font-bold tracking-wide uppercase text-emerald-400">Blynk IoT</span>
+                <span id="syncPill" class="px-1.5 py-0.5 rounded text-xs font-medium bg-emerald-500/15 text-emerald-400">Online</span>
+              </div>
+              <p class="text-xs muted-txt">Room Panel 106 &bull; V0&ndash;V6</p>
+            </div>
+            <div class="text-right text-xs">
+              <div id="syncEvent" class="muted-txt tabular font-mono">Synced</div>
+            </div>
+          </div>
+
+          <div id="blynkOfflineBanner" class="hidden rounded-lg px-2.5 py-2 bg-amber-500/15 border border-amber-500/30 text-xs text-amber-300">
+            Wi-Fi dropped! App paused, while the <strong>3D acrylic touch panel works offline</strong>. Reconnect Wi-Fi to watch ESP32 push its real state up.
+          </div>
+
+          <!-- 2x2 Switch Grid (V0-V3) -->
+          <div class="grid grid-cols-2 gap-2">
+            <button data-ch="0" class="blynk-ch-btn app-subtle rounded-xl p-2.5 text-left transition cursor-pointer flex flex-col justify-between gap-2">
+              <div class="flex items-center justify-between w-full">
+                <span class="text-xs font-mono muted-txt">V0</span>
+                <span class="blynk-badge px-1.5 py-0.5 rounded text-xs font-semibold">OFF</span>
+              </div>
+              <div>
+                <div class="text-xs font-semibold fg-txt">Light 1</div>
+                <div class="text-xs muted-txt">Desk Lamp</div>
+              </div>
+            </button>
+
+            <button data-ch="1" class="blynk-ch-btn app-subtle rounded-xl p-2.5 text-left transition cursor-pointer flex flex-col justify-between gap-2">
+              <div class="flex items-center justify-between w-full">
+                <span class="text-xs font-mono muted-txt">V1</span>
+                <span class="blynk-badge px-1.5 py-0.5 rounded text-xs font-semibold">OFF</span>
+              </div>
+              <div>
+                <div class="text-xs font-semibold fg-txt">Light 2</div>
+                <div class="text-xs muted-txt">Study Pendant</div>
+              </div>
+            </button>
+
+            <button data-ch="2" class="blynk-ch-btn app-subtle rounded-xl p-2.5 text-left transition cursor-pointer flex flex-col justify-between gap-2">
+              <div class="flex items-center justify-between w-full">
+                <span class="text-xs font-mono muted-txt">V2</span>
+                <span class="blynk-badge px-1.5 py-0.5 rounded text-xs font-semibold">OFF</span>
+              </div>
+              <div>
+                <div class="text-xs font-semibold fg-txt">Light 3</div>
+                <div class="text-xs muted-txt">Wall Cove</div>
+              </div>
+            </button>
+
+            <button data-ch="3" class="blynk-ch-btn app-subtle rounded-xl p-2.5 text-left transition cursor-pointer flex flex-col justify-between gap-2">
+              <div class="flex items-center justify-between w-full">
+                <span class="text-xs font-mono muted-txt">V3</span>
+                <span class="blynk-badge px-1.5 py-0.5 rounded text-xs font-semibold">OFF</span>
+              </div>
+              <div>
+                <div class="text-xs font-semibold fg-txt">Light 4</div>
+                <div class="text-xs muted-txt">Main Bulb</div>
+              </div>
+            </button>
+          </div>
+
+          <!-- Master Switch V4 -->
+          <button id="blynkMasterBtn" class="w-full app-subtle rounded-xl px-3 py-2.5 flex items-center justify-between transition cursor-pointer">
+            <div class="text-left">
+              <div class="text-xs font-semibold fg-txt">Master All Lights <span class="font-mono muted-txt">(V4)</span></div>
+              <div class="text-xs muted-txt">Switch all 4 relays simultaneously</div>
+            </div>
+            <span id="blynkMasterBadge" class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-700/60 text-slate-300">OFF</span>
+          </button>
+
+          <!-- Room Scenes V5 -->
+          <div class="space-y-1.5">
+            <div class="flex items-center justify-between text-xs">
+              <span class="font-medium fg-txt">Room Scene <span class="font-mono muted-txt">(V5)</span></span>
+              <span id="activeSceneLabel" class="text-sky-400 font-semibold">All Off</span>
+            </div>
+            <div class="grid grid-cols-4 gap-1 p-1 rounded-lg app-subtle text-xs">
+              <button data-scene="0" class="scene-btn py-1.5 rounded-md font-medium transition cursor-pointer">Off</button>
+              <button data-scene="1" class="scene-btn py-1.5 rounded-md font-medium transition cursor-pointer">Study</button>
+              <button data-scene="2" class="scene-btn py-1.5 rounded-md font-medium transition cursor-pointer">Relax</button>
+              <button data-scene="3" class="scene-btn py-1.5 rounded-md font-medium transition cursor-pointer">Full</button>
+            </div>
+          </div>
+
+          <!-- Energy & HLK-PM01 Budget V6 -->
+          <div class="app-subtle rounded-xl p-3 flex items-center justify-between">
+            <div>
+              <div class="text-xs muted-txt">Est. Energy Used <span class="font-mono">(V6)</span></div>
+              <div id="energyReadout" class="text-lg font-bold fg-txt tabular">0.000 Wh</div>
+            </div>
+            <div class="text-right text-xs muted-txt tabular">
+              <div>AC Load: <strong id="wattsReadout" class="fg-txt">0 W</strong></div>
+              <div>HLK 5V: <strong id="psuCurrentReadout" class="text-emerald-400">~140 mA</strong></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Hardware Wiring & Assembly Reference -->
+        <div class="app-card p-3 space-y-2.5 text-xs">
+          <div class="flex items-center justify-between">
+            <span class="font-semibold fg-txt">Assembly Pinout &amp; Relay State</span>
+            <span class="muted-txt font-mono">HLK 600mA max</span>
+          </div>
+          <div id="channelStats" class="space-y-1.5"></div>
+          <div class="app-subtle rounded-lg p-2 space-y-1 muted-txt leading-snug">
+            <div><strong class="text-amber-400">230V AC:</strong> Live &rarr; <span class="fg-txt">1A Fuse</span> &rarr; <span class="fg-txt">MOV (L-N)</span> &rarr; <span class="fg-txt">HLK AC</span> &amp; <span class="fg-txt">Relay COM</span>; <span class="fg-txt">NO</span> &rarr; Bulbs; Neutral bypasses relays.</div>
+            <div><strong class="text-red-400">5V / 3.3V:</strong> HLK +Vo/-Vo &rarr; <span class="fg-txt">470&mu;F + 100nF</span> &rarr; ESP32 VIN &amp; Relay VCC; ESP32 <span class="text-cyan-300">3V3</span> &rarr; 4&times; TTP223 VCC.</div>
+          </div>
+          <div class="pt-1 grid grid-cols-2 gap-1.5">
+            <button id="demoOfflineSyncBtn" class="px-2 py-1.5 rounded-lg bg-sky-500/15 text-sky-400 border border-sky-500/30 hover:bg-sky-500/25 font-medium cursor-pointer text-center">
+              Demo: Offline Sync
+            </button>
+            <button id="demoLongPressBtn" class="px-2 py-1.5 rounded-lg bg-amber-500/15 text-amber-400 border border-amber-500/30 hover:bg-amber-500/25 font-medium cursor-pointer text-center">
+              Demo: 2s Long-Press
+            </button>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+<script>
+(() => {
+  'use strict';
+
+  // =========================================================================
+  // 1. Synthesized Mechanical Relay Click & Capacitive Touch Audio
+  // =========================================================================
+  let audioCtx = null;
+  let soundEnabled = true;
+
+  function ensureAudio() {
+    if (!soundEnabled) return null;
+    if (!audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) audioCtx = new AC();
+    }
+    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+    return audioCtx;
+  }
+
+  function playTouchBeep(isLongConfirm = false) {
+    const ctx = ensureAudio();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(isLongConfirm ? 980 : 1950, t);
+    if (isLongConfirm) osc.frequency.exponentialRampToValueAtTime(520, t + 0.12);
+    gain.gain.setValueAtTime(0.055, t);
+    gain.gain.exponentialRampToValueAtTime(0.0008, t + (isLongConfirm ? 0.14 : 0.028));
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(t);
+    osc.stop(t + (isLongConfirm ? 0.15 : 0.032));
+  }
+
+  function playRelayClick(turningOn) {
+    const ctx = ensureAudio();
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    const bufLen = Math.floor(ctx.sampleRate * 0.022);
+    const buf = ctx.createBuffer(1, bufLen, ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < bufLen; i++) {
+      data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (ctx.sampleRate * 0.0038));
+    }
+    const noise = ctx.createBufferSource();
+    noise.buffer = buf;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(turningOn ? 2700 : 1950, t);
+    filter.Q.setValueAtTime(2.6, t);
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.28, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.022);
+    noise.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+    noise.start(t);
+  }
+
+  // =========================================================================
+  // 2. Exact ESP32 Firmware State Machine (mirrors smart_lighting_panel.ino)
+  // =========================================================================
+  const BULB_WATTS = 9.0;
+  const LONG_PRESS_MS = 2000;
+  const LIGHT_NAMES = ['Desk Lamp', 'Study Pendant', 'Wall Cove', 'Main Bulb'];
+  const TOUCH_GPIOS = [32, 33, 25, 26];
+  const RELAY_GPIOS = [23, 22, 21, 19];
+  const SCENE_NAMES = ['All Off', 'Study', 'Relax', 'Full Bright'];
+  const SCENE_STATES = [
+    [false, false, false, false],
+    [true,  true,  false, false],
+    [false, false, true,  false],
+    [true,  true,  true,  true]
+  ];
+
+  const fw = {
+    lights: [false, false, false, false],
+    onStartMs: [0, 0, 0, 0],
+    accumMs: [0, 0, 0, 0],
+    wifiOnline: true,
+    blynkConnected: true,
+    connectingUntilMs: 0,
+    lastEnergyPushMs: 0,
+    lastPushedWh: -1,
+    lastUiTickMs: 0,
+    blynkViewLights: [false, false, false, false],
+    blynkViewMaster: false,
+    blynkViewScene: 0,
+    blynkViewEnergyWh: 0,
+    statusLedOn: true,
+    activeTouchIdx: -1,
+    touch1PressStart: 0,
+    touch1LongHandled: false,
+    glow: [0, 0, 0, 0],
+    tapRipple: [0, 0, 0, 0]
+  };
+
+  function nowMs() { return performance.now(); }
+
+  function appendSerial(line) {
+    const el = document.getElementById('serialLog');
+    el.textContent += line + '\n';
+    if (el.textContent.length > 9000) el.textContent = el.textContent.slice(-6500);
+    el.scrollTop = el.scrollHeight;
+  }
+
+  function getChannelOnMs(ch, now) {
+    return fw.accumMs[ch] + (fw.lights[ch] ? (now - fw.onStartMs[ch]) : 0);
+  }
+
+  function computeTotalEnergyWh(now) {
+    let totalMs = 0;
+    for (let i = 0; i < 4; i++) totalMs += getChannelOnMs(i, now);
+    return Math.round(((totalMs / 3600000.0) * BULB_WATTS) * 1000.0) / 1000.0;
+  }
+
+  function areAllOn() { return fw.lights.every(Boolean); }
+
+  function detectScene() {
+    for (let s = 0; s < SCENE_STATES.length; s++) {
+      if (fw.lights.every((val, ch) => val === SCENE_STATES[s][ch])) return s;
+    }
+    return -1;
+  }
+
+  function pulseBlynkCard(label) {
+    document.getElementById('syncEvent').textContent = label;
+    const card = document.getElementById('blynkCard');
+    card.classList.remove('pulse-ring');
+    void card.offsetWidth;
+    card.classList.add('pulse-ring');
+  }
+
+  function pushDerivedToBlynk() {
+    if (!fw.blynkConnected) return;
+    fw.blynkViewMaster = areAllOn();
+    const s = detectScene();
+    if (s >= 0) fw.blynkViewScene = s;
+  }
+
+  function syncAllToBlynk(now) {
+    if (!fw.blynkConnected) return;
+    for (let i = 0; i < 4; i++) fw.blynkViewLights[i] = fw.lights[i];
+    pushDerivedToBlynk();
+    const wh = computeTotalEnergyWh(now);
+    fw.blynkViewEnergyWh = wh;
+    fw.lastPushedWh = wh;
+    fw.lastEnergyPushMs = now;
+    pulseBlynkCard('ESP32 -> Blynk');
+    renderDashboard();
+  }
+
+  function setLightInternal(ch, on, now, source, playSound = true) {
+    if (ch < 0 || ch > 3 || fw.lights[ch] === on) return false;
+    if (fw.lights[ch]) fw.accumMs[ch] += (now - fw.onStartMs[ch]);
+    else fw.onStartMs[ch] = now;
+    fw.lights[ch] = on;
+    fw.tapRipple[ch] = 1.0;
+    if (playSound) playRelayClick(on);
+    appendSerial(`[${source}] Light ${ch + 1} -> ${on ? 'ON' : 'OFF'}`);
+    return true;
+  }
+
+  function setSingleLight(ch, on, pushBlynk, source) {
+    if (!setLightInternal(ch, on, nowMs(), source)) return;
+    if (pushBlynk && fw.blynkConnected) {
+      fw.blynkViewLights[ch] = on;
+      pushDerivedToBlynk();
+      pulseBlynkCard(`${source} -> V${ch}`);
+    }
+    renderDashboard();
+  }
+
+  function applyChannelTargets(targets, pushBlynk, source) {
+    const now = nowMs();
+    let changed = false;
+    let delay = 0;
+    for (let i = 0; i < 4; i++) {
+      if (setLightInternal(i, targets[i], now, source, false)) {
+        changed = true;
+        const st = targets[i];
+        setTimeout(() => playRelayClick(st), delay);
+        delay += 28;
+        if (pushBlynk && fw.blynkConnected) fw.blynkViewLights[i] = targets[i];
+      }
+    }
+    return changed;
+  }
+
+  function setAllLights(on, pushBlynk, source) {
+    if (applyChannelTargets([on, on, on, on], pushBlynk, source) && pushBlynk && fw.blynkConnected) {
+      pushDerivedToBlynk();
+      pulseBlynkCard(`${source} -> V4`);
+    }
+    renderDashboard();
+  }
+
+  function applyScene(sceneId, pushBlynk, source) {
+    if (sceneId < 0 || sceneId >= SCENE_STATES.length) return;
+    appendSerial(`[${source}] Scene -> ${SCENE_NAMES[sceneId]}`);
+    applyChannelTargets(SCENE_STATES[sceneId], pushBlynk, source);
+    if (pushBlynk && fw.blynkConnected) {
+      fw.blynkViewMaster = areAllOn();
+      fw.blynkViewScene = sceneId;
+      pulseBlynkCard(`${source} -> V5`);
+    }
+    renderDashboard();
+  }
+
+  function setWifiOnline(online) {
+    if (fw.wifiOnline === online) return;
+    fw.wifiOnline = online;
+    if (!online) {
+      fw.blynkConnected = false;
+      appendSerial('[Blynk] Connection lost. Manual touch remains active.');
+      pulseBlynkCard('Offline');
+    } else {
+      fw.connectingUntilMs = nowMs() + 950;
+      appendSerial('[WiFi] Reconnecting in background...');
+    }
+    renderDashboard();
+  }
+
+  function rebootEsp32() {
+    const now = nowMs();
+    if (fw.lights.some(Boolean)) playRelayClick(false);
+    fw.lights = [false, false, false, false];
+    fw.accumMs = [0, 0, 0, 0];
+    fw.onStartMs = [0, 0, 0, 0];
+    fw.lastPushedWh = -1;
+    fw.blynkConnected = false;
+    fw.connectingUntilMs = fw.wifiOnline ? now + 1150 : 0;
+    document.getElementById('serialLog').textContent = '';
+    printBootBanner();
+    renderDashboard();
+  }
+
+  function printHelp() {
+    appendSerial('\n--- Serial Commands ---');
+    appendSerial('  1..4       : Toggle Light 1..4');
+    appendSerial('  on / off   : Turn all lights ON / OFF');
+    appendSerial('  scene 0..3 : 0=All Off, 1=Study, 2=Relax, 3=Full Bright');
+    appendSerial('  status     : Show Wi-Fi, Blynk, relays & energy stats');
+    appendSerial('  help       : Show this command list\n');
+  }
+
+  function printStatus() {
+    const now = nowMs();
+    appendSerial('\n=== Panel Status ===');
+    appendSerial('Mode   : 3D Assembly & Hardware Sim (Active-LOW Relays)');
+    appendSerial('Wi-Fi  : ' + (fw.wifiOnline ? 'Connected (IP: 192.168.4.2)' : 'Disconnected'));
+    appendSerial('Blynk  : ' + (fw.blynkConnected ? 'Connected' : 'Offline / Retrying'));
+    for (let i = 0; i < 4; i++) {
+      const secs = Math.floor(getChannelOnMs(i, now) / 1000);
+      appendSerial(`  Light ${i + 1} : ${fw.lights[i] ? 'ON ' : 'OFF'} (On-time: ${secs} s)`);
+    }
+    const sc = detectScene();
+    appendSerial('Scene  : ' + (sc >= 0 ? SCENE_NAMES[sc] : 'Custom'));
+    appendSerial(`Energy : ${computeTotalEnergyWh(now).toFixed(3)} Wh (assuming ${BULB_WATTS}W per bulb)\n`);
+  }
+
+  function handleSerialCli(raw) {
+    const cmd = raw.trim().toLowerCase();
+    if (!cmd) return;
+    appendSerial('> ' + raw.trim());
+    if (/^[1-4]$/.test(cmd)) {
+      const ch = parseInt(cmd, 10) - 1;
+      setSingleLight(ch, !fw.lights[ch], true, 'Serial');
+    } else if (cmd === 'on') {
+      setAllLights(true, true, 'Serial');
+    } else if (cmd === 'off') {
+      setAllLights(false, true, 'Serial');
+    } else if (/^scene [0-3]$/.test(cmd)) {
+      applyScene(parseInt(cmd.slice(6), 10), true, 'Serial');
+    } else if (cmd === 'status') {
+      printStatus();
+    } else if (cmd === 'help' || cmd === '?') {
+      printHelp();
+    } else {
+      appendSerial(`[Serial] Unknown command: '${cmd}'. Type 'help' for commands.`);
+    }
+  }
+
+  function printBootBanner() {
+    appendSerial('=== Smart Room Lighting Control Panel (Project 106) ===');
+    appendSerial('[WiFi] Connecting to Hotspot-24GHz...');
+    appendSerial('[Blynk] Token configured. Touch control is active while connecting.');
+    appendSerial('Ready! Touch pads work immediately, even while offline.');
+  }
+
+  // =========================================================================
+  // 3. Dashboard UI Rendering
+  // =========================================================================
+  function renderDashboard() {
+    const now = nowMs();
+    const d = new Date();
+    document.getElementById('phoneClock').textContent =
+      `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+
+    const wifiBtn = document.getElementById('wifiBtn');
+    const wifiDot = document.getElementById('wifiDot');
+    const wifiLabel = document.getElementById('wifiLabel');
+    const syncPill = document.getElementById('syncPill');
+    const offlineBanner = document.getElementById('blynkOfflineBanner');
+    const gpio2Hud = document.getElementById('gpio2LedHud');
+    const gpio2Text = document.getElementById('gpio2Text');
+    const phoneWifi = document.getElementById('phoneWifiIcon');
+
+    if (fw.wifiOnline) {
+      wifiBtn.className = 'px-2.5 py-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 text-emerald-400 font-medium transition cursor-pointer flex items-center gap-1.5';
+      wifiDot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+      wifiLabel.textContent = 'Wi-Fi ON';
+      phoneWifi.textContent = 'Wi-Fi';
+      phoneWifi.className = 'text-emerald-400 font-semibold';
+    } else {
+      wifiBtn.className = 'px-2.5 py-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 text-amber-400 font-medium transition cursor-pointer flex items-center gap-1.5';
+      wifiDot.className = 'w-2 h-2 rounded-full bg-amber-400';
+      wifiLabel.textContent = 'Wi-Fi Dropped';
+      phoneWifi.textContent = 'No Net';
+      phoneWifi.className = 'text-amber-400 font-semibold';
+    }
+
+    if (fw.blynkConnected) {
+      syncPill.textContent = 'Online';
+      syncPill.className = 'px-1.5 py-0.5 rounded text-xs font-medium bg-emerald-500/15 text-emerald-400';
+      offlineBanner.classList.add('hidden');
+      gpio2Text.textContent = 'Solid (Blynk OK)';
+      gpio2Hud.className = 'w-2 h-2 rounded-full bg-sky-400 shadow-[0_0_8px_#38bdf8]';
+    } else {
+      syncPill.textContent = fw.wifiOnline ? 'Connecting...' : 'Offline';
+      syncPill.className = 'px-1.5 py-0.5 rounded text-xs font-medium bg-amber-500/15 text-amber-400';
+      offlineBanner.classList.toggle('hidden', fw.wifiOnline);
+      gpio2Text.textContent = fw.wifiOnline ? 'Blinking (Connecting)' : 'Blinking (Offline)';
+    }
+
+    document.querySelectorAll('.blynk-ch-btn').forEach((btn) => {
+      const ch = parseInt(btn.dataset.ch, 10);
+      const on = fw.blynkViewLights[ch];
+      const badge = btn.querySelector('.blynk-badge');
+      badge.textContent = on ? 'ON' : 'OFF';
+      if (on) {
+        btn.style.borderColor = 'rgba(56, 189, 248, 0.65)';
+        btn.style.background = 'rgba(56, 189, 248, 0.14)';
+        badge.className = 'blynk-badge px-1.5 py-0.5 rounded text-xs font-semibold bg-sky-400 text-slate-950';
+      } else {
+        btn.style.borderColor = '';
+        btn.style.background = '';
+        badge.className = 'blynk-badge px-1.5 py-0.5 rounded text-xs font-semibold bg-slate-700/70 text-slate-200';
+      }
+      btn.style.opacity = fw.blynkConnected ? '1' : '0.58';
+    });
+
+    const masterBtn = document.getElementById('blynkMasterBtn');
+    const masterBadge = document.getElementById('blynkMasterBadge');
+    masterBadge.textContent = fw.blynkViewMaster ? 'ALL ON' : 'OFF';
+    masterBadge.className = fw.blynkViewMaster
+      ? 'px-2.5 py-0.5 rounded-full text-xs font-semibold bg-sky-400 text-slate-950'
+      : 'px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-700/70 text-slate-200';
+    masterBtn.style.opacity = fw.blynkConnected ? '1' : '0.58';
+
+    const activeScene = fw.blynkViewScene;
+    document.getElementById('activeSceneLabel').textContent = SCENE_NAMES[activeScene] || 'Custom';
+    document.querySelectorAll('.scene-btn').forEach((btn) => {
+      const sc = parseInt(btn.dataset.scene, 10);
+      btn.className = sc === activeScene
+        ? 'scene-btn py-1.5 rounded-md font-semibold transition cursor-pointer bg-sky-500 text-slate-950'
+        : 'scene-btn py-1.5 rounded-md font-medium transition cursor-pointer muted-txt hover:fg-txt';
+      btn.style.opacity = fw.blynkConnected ? '1' : '0.58';
+    });
+
+    const activeCount = fw.lights.filter(Boolean).length;
+    const totalWatts = activeCount * BULB_WATTS;
+    const estMa = (fw.wifiOnline ? 140 : 85) + activeCount * 70;
+    document.getElementById('activeRelayCount').textContent = `${activeCount} / 4`;
+    document.getElementById('wattsReadout').textContent = `${totalWatts} W`;
+    document.getElementById('energyReadout').textContent = `${fw.blynkViewEnergyWh.toFixed(3)} Wh`;
+    const psuEl = document.getElementById('psuCurrentReadout');
+    psuEl.textContent = `~${estMa} mA`;
+    psuEl.className = estMa > 400 ? 'text-amber-400' : 'text-emerald-400';
+
+    const statsEl = document.getElementById('channelStats');
+    statsEl.innerHTML = fw.lights.map((on, i) => {
+      const secs = (getChannelOnMs(i, now) / 1000).toFixed(1);
+      const pill = on
+        ? '<span class="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400 font-semibold">ON</span>'
+        : '<span class="px-1.5 py-0.5 rounded bg-slate-600/30 muted-txt">OFF</span>';
+      return `
+        <div class="flex items-center justify-between px-2 py-1 rounded app-subtle tabular fg-txt">
+          <span class="truncate"><strong>Ch ${i + 1}</strong> ${LIGHT_NAMES[i]} <span class="muted-txt font-mono">(T:G${TOUCH_GPIOS[i]} &rarr; R:G${RELAY_GPIOS[i]})</span></span>
+          <span class="flex items-center gap-2 shrink-0">${pill}<span class="w-10 text-right muted-txt">${secs}s</span></span>
+        </div>`;
+    }).join('');
+  }
+
+  // =========================================================================
+  // 4. WebGL1 GPU Engine (Per-Pixel 4-Light Shading + Procedural Materials)
+  // =========================================================================
+  const glCanvas = document.getElementById('glCanvas');
+  const ovCanvas = document.getElementById('overlay2d');
+  const ov = ovCanvas.getContext('2d');
+  const gl = glCanvas.getContext('webgl', { antialias: true, alpha: false, preserveDrawingBuffer: false });
+
+  if (!gl) {
+    document.getElementById('rendererBadge').textContent = 'WebGL unavailable';
+    return;
+  }
+
+  function m4Mul(a, b) {
+    const o = new Float32Array(16);
+    for (let c = 0; c < 4; c++) {
+      for (let r = 0; r < 4; r++) {
+        o[c * 4 + r] =
+          a[0 * 4 + r] * b[c * 4 + 0] +
+          a[1 * 4 + r] * b[c * 4 + 1] +
+          a[2 * 4 + r] * b[c * 4 + 2] +
+          a[3 * 4 + r] * b[c * 4 + 3];
+      }
+    }
+    return o;
+  }
+  function m4Perspective(fovRad, aspect, near, far) {
+    const f = 1.0 / Math.tan(fovRad * 0.5);
+    const nf = 1.0 / (near - far);
+    return new Float32Array([
+      f / aspect, 0, 0, 0,
+      0, f, 0, 0,
+      0, 0, (far + near) * nf, -1,
+      0, 0, 2 * far * near * nf, 0
+    ]);
+  }
+  function v3Sub(a, b) { return [a[0]-b[0], a[1]-b[1], a[2]-b[2]]; }
+  function v3Cross(a, b) {
+    return [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]];
+  }
+  function v3Norm(v) {
+    const l = Math.hypot(v[0], v[1], v[2]) || 1;
+    return [v[0]/l, v[1]/l, v[2]/l];
+  }
+  function v3Dot(a, b) { return a[0]*b[0] + a[1]*b[1] + a[2]*b[2]; }
+
+  function m4LookAt(eye, target, up) {
+    const z = v3Norm(v3Sub(eye, target));
+    const x = v3Norm(v3Cross(up, z));
+    const y = v3Cross(z, x);
+    return new Float32Array([
+      x[0], y[0], z[0], 0,
+      x[1], y[1], z[1], 0,
+      x[2], y[2], z[2], 0,
+      -v3Dot(x, eye), -v3Dot(y, eye), -v3Dot(z, eye), 1
+    ]);
+  }
+
+  function m4TRS(tx, ty, tz, rx, ry, rz, sx, sy, sz) {
+    const cx = Math.cos(rx), sxr = Math.sin(rx);
+    const cy = Math.cos(ry), syr = Math.sin(ry);
+    const cz = Math.cos(rz), szr = Math.sin(rz);
+    const r00 = cz * cy;
+    const r01 = cz * syr * sxr - szr * cx;
+    const r02 = cz * syr * cx + szr * sxr;
+    const r10 = szr * cy;
+    const r11 = szr * syr * sxr + cz * cx;
+    const r12 = szr * syr * cx - cz * sxr;
+    const r20 = -syr;
+    const r21 = cy * sxr;
+    const r22 = cy * cx;
+    return new Float32Array([
+      r00 * sx, r10 * sx, r20 * sx, 0,
+      r01 * sy, r11 * sy, r21 * sy, 0,
+      r02 * sz, r12 * sz, r22 * sz, 0,
+      tx,       ty,       tz,       1
+    ]);
+  }
+
+  // Shorthand axis-aligned box transform (prevents missing rotation-arg bugs!)
+  function m4Box(tx, ty, tz, sx, sy, sz) {
+    return m4TRS(tx, ty, tz, 0, 0, 0, sx, sy, sz);
+  }
+
+  function m3NormalFromM4(m) {
+    const a00 = m[0], a01 = m[1], a02 = m[2];
+    const a10 = m[4], a11 = m[5], a12 = m[6];
+    const a20 = m[8], a21 = m[9], a22 = m[10];
+    const c00 =  (a11 * a22 - a12 * a21);
+    const c01 = -(a10 * a22 - a12 * a20);
+    const c02 =  (a10 * a21 - a11 * a20);
+    let det = a00 * c00 + a01 * c01 + a02 * c02;
+    if (Math.abs(det) < 1e-8) det = 1;
+    const inv = 1.0 / det;
+    return new Float32Array([
+      c00 * inv, c01 * inv, c02 * inv,
+      -(a01 * a22 - a02 * a21) * inv,  (a00 * a22 - a02 * a20) * inv, -(a00 * a21 - a01 * a20) * inv,
+       (a01 * a12 - a02 * a11) * inv, -(a00 * a12 - a02 * a10) * inv,  (a00 * a11 - a01 * a10) * inv
+    ]);
+  }
+
+  function projectToScreen(vp, p, w, h) {
+    const x = vp[0]*p[0] + vp[4]*p[1] + vp[8]*p[2] + vp[12];
+    const y = vp[1]*p[0] + vp[5]*p[1] + vp[9]*p[2] + vp[13];
+    const z = vp[2]*p[0] + vp[6]*p[1] + vp[10]*p[2] + vp[14];
+    const clipW = vp[3]*p[0] + vp[7]*p[1] + vp[11]*p[2] + vp[15];
+    if (clipW <= 1e-3) return null;
+    return { x: (x / clipW * 0.5 + 0.5) * w, y: (0.5 - y / clipW * 0.5) * h, depth: z / clipW, w: clipW };
+  }
+
+  const VS_SRC = `
+    attribute vec3 aPos;
+    attribute vec3 aNorm;
+    attribute vec2 aUV;
+    uniform mat4 uModel;
+    uniform mat4 uVP;
+    uniform mat3 uNormalMat;
+    varying vec3 vWorldPos;
+    varying vec3 vNorm;
+    varying vec2 vUV;
+    void main() {
+      vec4 wp = uModel * vec4(aPos, 1.0);
+      vWorldPos = wp.xyz;
+      vNorm = normalize(uNormalMat * aNorm);
+      vUV = aUV;
+      gl_Position = uVP * wp;
+    }
+  `;
+
+  const FS_SRC = `
+    precision highp float;
+    varying vec3 vWorldPos;
+    varying vec3 vNorm;
+    varying vec2 vUV;
+
+    uniform vec3 uCamPos;
+    uniform vec3 uBaseColor;
+    uniform vec3 uEmissive;
+    uniform float uAlpha;
+    uniform float uRoughness;
+    uniform float uMetallic;
+    uniform float uMatType;
+    uniform float uRoomDim;
+
+    uniform vec3 uLightPos[4];
+    uniform vec3 uLightCol[4];
+    uniform float uLightInt[4];
+    uniform vec3 uLightDir[4];
+    uniform float uLightCone[4];
+
+    float hash21(vec2 p) {
+      p = fract(p * vec2(123.34, 456.21));
+      p += dot(p, p + 45.32);
+      return fract(p.x * p.y);
+    }
+    float noise2D(vec2 p) {
+      vec2 i = floor(p);
+      vec2 f = fract(p);
+      f = f * f * (3.0 - 2.0 * f);
+      return mix(
+        mix(hash21(i), hash21(i + vec2(1.0, 0.0)), f.x),
+        mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), f.x),
+        f.y
+      );
+    }
+
+    void main() {
+      vec3 N = normalize(vNorm);
+      if (!gl_FrontFacing) N = -N;
+      vec3 V = normalize(uCamPos - vWorldPos);
+      vec3 albedo = uBaseColor;
+      float rough = clamp(uRoughness, 0.06, 1.0);
+      float alpha = uAlpha;
+
+      // 1: Warm Oak Wood Grain
+      if (uMatType > 0.5 && uMatType < 1.5) {
+        vec2 wp = vWorldPos.xz * 0.032;
+        float n = noise2D(wp * vec2(1.2, 6.0));
+        float grain = smoothstep(-0.7, 0.8, sin(wp.y * 9.0 + n * 4.5 + sin(wp.x * 2.2) * 0.8));
+        albedo = mix(albedo * 0.72, albedo * 1.18, grain);
+        rough = mix(0.32, 0.55, grain);
+      }
+      // 2: Plaster Wall + Corner AO
+      else if (uMatType > 1.5 && uMatType < 2.5) {
+        float stucco = noise2D(vWorldPos.xy * 0.25 + vWorldPos.z * 0.15) * 0.07;
+        float cornerDist = length(vec2(vWorldPos.x + 280.0, vWorldPos.z + 52.0));
+        float floorDist = max(0.0, vWorldPos.y + 135.0);
+        float ao = (smoothstep(0.0, 95.0, cornerDist) * 0.22 + 0.78) * (smoothstep(0.0, 55.0, floorDist) * 0.18 + 0.82);
+        albedo = (albedo + vec3(stucco - 0.035)) * ao;
+      }
+      // 3: Glossy Smoked Acrylic Glass (Fresnel + Rim Highlight)
+      else if (uMatType > 2.5 && uMatType < 3.5) {
+        float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.0);
+        vec3 R = reflect(-V, N);
+        float streak = smoothstep(0.55, 0.94, dot(normalize(R), normalize(vec3(0.45, 0.72, 0.52))));
+        vec2 edgeDist = min(vUV, 1.0 - vUV);
+        float rim = 1.0 - smoothstep(0.0, 0.024, min(edgeDist.x, edgeDist.y));
+        albedo += vec3(0.18, 0.23, 0.30) * fresnel + vec3(0.28, 0.34, 0.42) * streak * 0.55 + vec3(0.14, 0.22, 0.32) * rim;
+        alpha = clamp(uAlpha + fresnel * 0.24 + rim * 0.12, 0.0, 0.98);
+        rough = 0.09;
+      }
+      // 4: Perfboard / PCB Solder Mask with 2.54mm Copper Pad Grid
+      else if (uMatType > 3.5 && uMatType < 4.5) {
+        vec2 cell = fract(vWorldPos.xy / 2.54) - 0.5;
+        float padRing = 1.0 - smoothstep(0.22, 0.34, length(cell));
+        float hole = 1.0 - smoothstep(0.08, 0.14, length(cell));
+        albedo = mix(albedo, vec3(0.76, 0.58, 0.26), padRing * 0.45);
+        albedo = mix(albedo, vec3(0.04, 0.05, 0.06), hole * 0.5);
+      }
+      // 5: 3D-Printed Matte PLA Horizontal Layer Lines
+      else if (uMatType > 4.5 && uMatType < 5.5) {
+        albedo += vec3(sin(vWorldPos.y * 5.2) * 0.028);
+      }
+      // 6: Clean Solder-Mask PCB with subtle traces (for Relay / ESP32 / TTP223)
+      else if (uMatType > 5.5 && uMatType < 6.5) {
+        vec2 g = fract(vWorldPos.xy * 0.24);
+        float trace = max(step(0.92, g.x), step(0.92, g.y));
+        albedo = mix(albedo, albedo * 1.28 + vec3(0.02, 0.03, 0.02), trace * 0.32);
+      }
+
+      float hemi = N.y * 0.5 + 0.5;
+      vec3 ambientCol = mix(vec3(0.08, 0.09, 0.14), vec3(0.20, 0.24, 0.32), hemi) * (0.58 + uRoomDim * 0.72);
+      vec3 color = albedo * ambientCol;
+
+      // Studio key + subtle fill light so interior wiring & silkscreen stay razor clear
+      vec3 studioL = normalize(vec3(0.38, 0.62, 0.68));
+      float sDiff = max(dot(N, studioL), 0.0);
+      vec3 sH = normalize(studioL + V);
+      float sSpec = pow(max(dot(N, sH), 0.0), mix(110.0, 14.0, rough));
+      vec3 specTint = mix(vec3(1.0), albedo, uMetallic);
+      color += (albedo * sDiff * 0.44 + specTint * sSpec * (0.28 + uMetallic * 0.45)) * (0.52 + uRoomDim * 0.48);
+
+      // 4 Dynamic Room Lights
+      float shininess = mix(140.0, 12.0, rough);
+      for (int i = 0; i < 4; i++) {
+        float inten = uLightInt[i];
+        if (inten <= 0.005) continue;
+        vec3 toL = uLightPos[i] - vWorldPos;
+        float dist = length(toL);
+        vec3 L = toL / max(dist, 0.001);
+        float spot = 1.0;
+        if (uLightCone[i] > -0.5) {
+          float cd = dot(-L, normalize(uLightDir[i]));
+          spot = smoothstep(uLightCone[i] - 0.18, uLightCone[i] + 0.24, cd);
+        }
+        float atten = 1.0 / (1.0 + 0.000018 * dist * dist + 0.0012 * dist);
+        float diff = max(dot(N, L), 0.0);
+        float wrap = max(0.0, (dot(N, L) + 0.28) / 1.28) * 0.24;
+        vec3 H = normalize(L + V);
+        float spec = pow(max(dot(N, H), 0.0), shininess) * (1.0 - rough * 0.65);
+        vec3 radiance = uLightCol[i] * inten * atten * spot;
+        color += (albedo * (diff * 0.95 + wrap) + specTint * spec * (0.42 + uMetallic * 0.5)) * radiance;
+      }
+
+      color += uEmissive;
+      color = (color * (2.51 * color + 0.03)) / (color * (2.43 * color + 0.59) + 0.14);
+      color = pow(clamp(color, 0.0, 1.0), vec3(1.0 / 2.2));
+      gl_FragColor = vec4(color, alpha);
+    }
+  `;
+
+  function compileShader(type, src) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+    return s;
+  }
+  const prog = gl.createProgram();
+  gl.attachShader(prog, compileShader(gl.VERTEX_SHADER, VS_SRC));
+  gl.attachShader(prog, compileShader(gl.FRAGMENT_SHADER, FS_SRC));
+  gl.linkProgram(prog);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+  gl.useProgram(prog);
+
+  const loc = {
+    aPos: gl.getAttribLocation(prog, 'aPos'),
+    aNorm: gl.getAttribLocation(prog, 'aNorm'),
+    aUV: gl.getAttribLocation(prog, 'aUV'),
+    uModel: gl.getUniformLocation(prog, 'uModel'),
+    uVP: gl.getUniformLocation(prog, 'uVP'),
+    uNormalMat: gl.getUniformLocation(prog, 'uNormalMat'),
+    uCamPos: gl.getUniformLocation(prog, 'uCamPos'),
+    uBaseColor: gl.getUniformLocation(prog, 'uBaseColor'),
+    uEmissive: gl.getUniformLocation(prog, 'uEmissive'),
+    uAlpha: gl.getUniformLocation(prog, 'uAlpha'),
+    uRoughness: gl.getUniformLocation(prog, 'uRoughness'),
+    uMetallic: gl.getUniformLocation(prog, 'uMetallic'),
+    uMatType: gl.getUniformLocation(prog, 'uMatType'),
+    uRoomDim: gl.getUniformLocation(prog, 'uRoomDim'),
+    uLightPos: gl.getUniformLocation(prog, 'uLightPos'),
+    uLightCol: gl.getUniformLocation(prog, 'uLightCol'),
+    uLightInt: gl.getUniformLocation(prog, 'uLightInt'),
+    uLightDir: gl.getUniformLocation(prog, 'uLightDir'),
+    uLightCone: gl.getUniformLocation(prog, 'uLightCone')
+  };
+
+  function uploadMesh(positions, normals, uvs, indices) {
+    const posBuf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, posBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(positions), gl.STATIC_DRAW);
+    const normBuf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, normBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(normals), gl.STATIC_DRAW);
+    const uvBuf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, uvBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(uvs), gl.STATIC_DRAW);
+    const idxBuf = gl.createBuffer();
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, idxBuf);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(indices), gl.STATIC_DRAW);
+    return { posBuf, normBuf, uvBuf, idxBuf, count: indices.length };
+  }
+
+  function makeBoxMesh() {
+    const p = [], n = [], u = [], idx = [];
+    const faces = [
+      { n: [0,0,1],  v: [[-0.5,-0.5,0.5],[0.5,-0.5,0.5],[0.5,0.5,0.5],[-0.5,0.5,0.5]] },
+      { n: [0,0,-1], v: [[0.5,-0.5,-0.5],[-0.5,-0.5,-0.5],[-0.5,0.5,-0.5],[0.5,0.5,-0.5]] },
+      { n: [1,0,0],  v: [[0.5,-0.5,0.5],[0.5,-0.5,-0.5],[0.5,0.5,-0.5],[0.5,0.5,0.5]] },
+      { n: [-1,0,0], v: [[-0.5,-0.5,-0.5],[-0.5,-0.5,0.5],[-0.5,0.5,0.5],[-0.5,0.5,-0.5]] },
+      { n: [0,1,0],  v: [[-0.5,0.5,0.5],[0.5,0.5,0.5],[0.5,0.5,-0.5],[-0.5,0.5,-0.5]] },
+      { n: [0,-1,0], v: [[-0.5,-0.5,-0.5],[0.5,-0.5,-0.5],[0.5,-0.5,0.5],[-0.5,-0.5,0.5]] }
+    ];
+    faces.forEach((f, fi) => {
+      const base = fi * 4;
+      f.v.forEach((v, vi) => {
+        p.push(v[0], v[1], v[2]);
+        n.push(f.n[0], f.n[1], f.n[2]);
+        u.push(vi === 1 || vi === 2 ? 1 : 0, vi >= 2 ? 1 : 0);
+      });
+      idx.push(base, base+1, base+2, base, base+2, base+3);
+    });
+    return uploadMesh(p, n, u, idx);
+  }
+
+  function makeSphereMesh(latSeg = 18, lonSeg = 26) {
+    const p = [], n = [], u = [], idx = [];
+    for (let y = 0; y <= latSeg; y++) {
+      const v = y / latSeg, phi = v * Math.PI;
+      for (let x = 0; x <= lonSeg; x++) {
+        const uu = x / lonSeg, th = uu * Math.PI * 2;
+        const sx = Math.sin(phi) * Math.cos(th), sy = Math.cos(phi), sz = Math.sin(phi) * Math.sin(th);
+        p.push(sx * 0.5, sy * 0.5, sz * 0.5); n.push(sx, sy, sz); u.push(uu, v);
+      }
+    }
+    for (let y = 0; y < latSeg; y++) {
+      for (let x = 0; x < lonSeg; x++) {
+        const a = y * (lonSeg + 1) + x, b = a + lonSeg + 1;
+        idx.push(a, a + 1, b, a + 1, b + 1, b);
+      }
+    }
+    return uploadMesh(p, n, u, idx);
+  }
+
+  function makeCylinderMesh(rTop = 0.5, rBot = 0.5, segs = 24, openEnded = false) {
+    const p = [], n = [], u = [], idx = [];
+    const slope = rBot - rTop;
+    for (let i = 0; i <= segs; i++) {
+      const t = (i / segs) * Math.PI * 2, ct = Math.cos(t), st = Math.sin(t);
+      const nn = v3Norm([ct, slope, st]);
+      p.push(ct * rTop, 0.5, st * rTop); n.push(nn[0], nn[1], nn[2]); u.push(i / segs, 1);
+      p.push(ct * rBot, -0.5, st * rBot); n.push(nn[0], nn[1], nn[2]); u.push(i / segs, 0);
+    }
+    for (let i = 0; i < segs; i++) {
+      const a = i * 2;
+      idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
+    }
+    if (!openEnded) {
+      if (rTop > 1e-4) {
+        const cTop = p.length / 3;
+        p.push(0, 0.5, 0); n.push(0, 1, 0); u.push(0.5, 0.5);
+        for (let i = 0; i <= segs; i++) {
+          const t = (i / segs) * Math.PI * 2;
+          p.push(Math.cos(t) * rTop, 0.5, Math.sin(t) * rTop); n.push(0, 1, 0); u.push(Math.cos(t)*0.5+0.5, Math.sin(t)*0.5+0.5);
+        }
+        for (let i = 0; i < segs; i++) idx.push(cTop, cTop + 1 + i + 1, cTop + 1 + i);
+      }
+      if (rBot > 1e-4) {
+        const cBot = p.length / 3;
+        p.push(0, -0.5, 0); n.push(0, -1, 0); u.push(0.5, 0.5);
+        for (let i = 0; i <= segs; i++) {
+          const t = (i / segs) * Math.PI * 2;
+          p.push(Math.cos(t) * rBot, -0.5, Math.sin(t) * rBot); n.push(0, -1, 0); u.push(Math.cos(t)*0.5+0.5, Math.sin(t)*0.5+0.5);
+        }
+        for (let i = 0; i < segs; i++) idx.push(cBot, cBot + 1 + i, cBot + 1 + i + 1);
+      }
+    }
+    return uploadMesh(p, n, u, idx);
+  }
+
+  function makeDomeMesh(segs = 24, rings = 12) {
+    const p = [], n = [], u = [], idx = [];
+    for (let r = 0; r <= rings; r++) {
+      const v = r / rings, phi = v * (Math.PI * 0.52);
+      for (let s = 0; s <= segs; s++) {
+        const uu = s / segs, th = uu * Math.PI * 2;
+        const sx = Math.sin(phi) * Math.cos(th), sy = Math.cos(phi), sz = Math.sin(phi) * Math.sin(th);
+        p.push(sx * 0.5, sy * 0.5, sz * 0.5); n.push(sx, sy, sz); u.push(uu, v);
+      }
+    }
+    for (let r = 0; r < rings; r++) {
+      for (let s = 0; s < segs; s++) {
+        const a = r * (segs + 1) + s, b = a + segs + 1;
+        idx.push(a, a + 1, b, a + 1, b + 1, b);
+      }
+    }
+    return uploadMesh(p, n, u, idx);
+  }
+
+  const meshes = {
+    box: makeBoxMesh(),
+    sphere: makeSphereMesh(18, 26),
+    cyl: makeCylinderMesh(0.5, 0.5, 24, false),
+    shadeCone: makeCylinderMesh(0.24, 0.5, 24, true),
+    dome: makeDomeMesh(24, 12)
+  };
+
+  function drawMeshObj(mesh, model, mat, vp) {
+    gl.uniformMatrix4fv(loc.uModel, false, model);
+    gl.uniformMatrix4fv(loc.uVP, false, vp);
+    gl.uniformMatrix3fv(loc.uNormalMat, false, m3NormalFromM4(model));
+    gl.uniform3fv(loc.uBaseColor, mat.color);
+    gl.uniform3fv(loc.uEmissive, mat.emissive || [0, 0, 0]);
+    gl.uniform1f(loc.uAlpha, mat.alpha ?? 1.0);
+    gl.uniform1f(loc.uRoughness, mat.roughness ?? 0.5);
+    gl.uniform1f(loc.uMetallic, mat.metallic ?? 0.0);
+    gl.uniform1f(loc.uMatType, mat.matType ?? 0.0);
+
+    gl.bindBuffer(gl.ARRAY_BUFFER, mesh.posBuf);
+    gl.enableVertexAttribArray(loc.aPos);
+    gl.vertexAttribPointer(loc.aPos, 3, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, mesh.normBuf);
+    gl.enableVertexAttribArray(loc.aNorm);
+    gl.vertexAttribPointer(loc.aNorm, 3, gl.FLOAT, false, 0, 0);
+    if (loc.aUV >= 0) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, mesh.uvBuf);
+      gl.enableVertexAttribArray(loc.aUV);
+      gl.vertexAttribPointer(loc.aUV, 2, gl.FLOAT, false, 0, 0);
+    }
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, mesh.idxBuf);
+    gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_SHORT, 0);
+  }
+
+  function m4Segment(p1, p2, radius) {
+    const dx = p2[0] - p1[0], dy = p2[1] - p1[1], dz = p2[2] - p1[2];
+    const len = Math.hypot(dx, dy, dz) || 0.001;
+    const uy = [dx / len, dy / len, dz / len];
+    const ref = Math.abs(uy[1]) < 0.95 ? [0, 1, 0] : [1, 0, 0];
+    const ux = v3Norm(v3Cross(ref, uy));
+    const uz = v3Cross(ux, uy);
+    return new Float32Array([
+      ux[0] * radius * 2, ux[1] * radius * 2, ux[2] * radius * 2, 0,
+      uy[0] * len,        uy[1] * len,        uy[2] * len,        0,
+      uz[0] * radius * 2, uz[1] * radius * 2, uz[2] * radius * 2, 0,
+      (p1[0] + p2[0]) * 0.5, (p1[1] + p2[1]) * 0.5, (p1[2] + p2[2]) * 0.5, 1
+    ]);
+  }
+
+  // Smoothly wire segments with optional circuit-layer highlighting (All / AC / Power / GPIO)
+  function addWire(opaque, transparent, eye, pts, radius, color, netTag, activeNet, energized = false) {
+    const isFocus = (activeNet === 'all' || activeNet === netTag);
+    const col = isFocus ? color : [color[0] * 0.25 + 0.12, color[1] * 0.25 + 0.12, color[2] * 0.25 + 0.14];
+    const em = (isFocus && (activeNet !== 'all' || energized))
+      ? [color[0] * (energized ? 0.55 : 0.28), color[1] * (energized ? 0.55 : 0.28), color[2] * (energized ? 0.55 : 0.28)]
+      : [0, 0, 0];
+    const r = isFocus && activeNet !== 'all' ? radius * 1.25 : radius;
+    const mat = { color: col, emissive: em, roughness: 0.42, alpha: isFocus ? 1.0 : 0.25 };
+
+    for (let i = 0; i < pts.length - 1; i++) {
+      const m = m4Segment(pts[i], pts[i + 1], r);
+      if (isFocus) {
+        opaque.push({ mesh: meshes.cyl, model: m, mat });
+        if (i > 0) opaque.push({ mesh: meshes.sphere, model: m4Box(pts[i][0], pts[i][1], pts[i][2], r * 2, r * 2, r * 2), mat });
+      } else {
+        const mid = [(pts[i][0]+pts[i+1][0])*0.5, (pts[i][1]+pts[i+1][1])*0.5, (pts[i][2]+pts[i+1][2])*0.5];
+        const distSq = (mid[0]-eye[0])**2 + (mid[1]-eye[1])**2 + (mid[2]-eye[2])**2;
+        transparent.push({ mesh: meshes.cyl, model: m, mat, distSq });
+      }
+    }
+  }
+
+  // =========================================================================
+  // 5. Camera Presets, Electrically Accurate Assembly & 2D Crisp Overlay
+  // =========================================================================
+  const cam = {
+    yaw: -0.30, pitch: 0.14, dist: 560, explode: 0.0,
+    targetYaw: -0.30, targetPitch: 0.14, targetDist: 560, targetExplode: 0.0,
+    targetPos: [0, 12, -10], aimPos: [0, 12, -10],
+    xray: false, hideFrontForAssembly: false,
+    viewMode: 'room', labelsMode: 'auto', activeNet: 'all',
+    dragging: false, lastX: 0, lastY: 0
+  };
+
+  let hitPadPolys = [];
+  let hoveredPad = -1;
+
+  function setActiveNet(net) {
+    cam.activeNet = net;
+    document.querySelectorAll('.net-btn').forEach((b) => {
+      const active = b.dataset.net === net;
+      b.className = active
+        ? 'net-btn px-2 py-1 font-semibold cursor-pointer transition bg-sky-500 text-slate-950'
+        : 'net-btn px-2 py-1 font-medium cursor-pointer transition text-slate-300 hover:text-white';
+    });
+  }
+
+  function setViewPreset(mode) {
+    cam.viewMode = mode;
+    cam.hideFrontForAssembly = false;
+    document.querySelectorAll('.view-btn').forEach((b) => {
+      const active = b.dataset.view === mode;
+      b.className = active
+        ? 'view-btn px-2.5 py-1.5 font-semibold transition cursor-pointer bg-sky-500 text-slate-950'
+        : 'view-btn px-2.5 py-1.5 font-medium transition cursor-pointer muted-txt hover:fg-txt';
+    });
+
+    if (mode === 'room') {
+      cam.targetYaw = -0.30; cam.targetPitch = 0.14; cam.targetDist = 560;
+      cam.targetExplode = 0.0; cam.aimPos = [0, 12, -10]; cam.xray = false;
+    } else if (mode === 'front') {
+      cam.targetYaw = 0.08; cam.targetPitch = 0.06; cam.targetDist = 250;
+      cam.targetExplode = 0.0; cam.aimPos = [0, -25, 0]; cam.xray = false;
+    } else if (mode === 'xray') {
+      cam.targetYaw = -0.46; cam.targetPitch = 0.22; cam.targetDist = 255;
+      cam.targetExplode = 0.0; cam.aimPos = [0, -25, -16]; cam.xray = true;
+    } else if (mode === 'exploded') {
+      cam.targetYaw = -0.94; cam.targetPitch = 0.22; cam.targetDist = 425;
+      cam.targetExplode = 1.0; cam.aimPos = [0, -25, 62]; cam.xray = false;
+    } else if (mode === 'assembly') {
+      // Faceplate cleanly removed — straight-on workbench view for wiring assembly!
+      cam.targetYaw = 0.08; cam.targetPitch = 0.10; cam.targetDist = 245;
+      cam.targetExplode = 0.0; cam.aimPos = [0, -25, -24]; cam.xray = false;
+      cam.hideFrontForAssembly = true;
+    }
+    document.getElementById('explodeSlider').value = Math.round(cam.targetExplode * 100);
+  }
+
+  function drawPadIcon(ctx2, ch, cx, cy, scale, strokeCol) {
+    ctx2.save();
+    ctx2.translate(cx, cy);
+    ctx2.strokeStyle = strokeCol;
+    ctx2.fillStyle = strokeCol;
+    ctx2.lineWidth = Math.max(1.4, 2.0 * scale);
+    ctx2.lineCap = 'round';
+    ctx2.lineJoin = 'round';
+    const s = 10 * scale;
+    if (ch === 0) {
+      ctx2.beginPath();
+      ctx2.moveTo(-s*0.65, s*0.75); ctx2.lineTo(s*0.55, s*0.75);
+      ctx2.moveTo(-s*0.15, s*0.75); ctx2.lineTo(-s*0.45, -s*0.1); ctx2.lineTo(s*0.2, -s*0.55);
+      ctx2.moveTo(0, -s*0.68); ctx2.lineTo(s*0.65, -s*0.18); ctx2.lineTo(s*0.2, s*0.05); ctx2.closePath();
+      ctx2.stroke();
+    } else if (ch === 1) {
+      ctx2.beginPath();
+      ctx2.moveTo(0, -s*0.85); ctx2.lineTo(0, -s*0.35);
+      ctx2.arc(0, s*0.15, s*0.62, Math.PI, 0, false);
+      ctx2.closePath(); ctx2.stroke();
+      ctx2.beginPath(); ctx2.arc(0, s*0.32, s*0.18, 0, Math.PI*2); ctx2.fill();
+    } else if (ch === 2) {
+      ctx2.beginPath();
+      ctx2.roundRect ? ctx2.roundRect(-s*0.22, -s*0.72, s*0.44, s*1.44, s*0.2) : ctx2.rect(-s*0.22, -s*0.72, s*0.44, s*1.44);
+      ctx2.stroke();
+      ctx2.beginPath();
+      [-0.35, 0, 0.35].forEach(y => {
+        ctx2.moveTo(-s*0.65, s*y); ctx2.lineTo(-s*0.48, s*y);
+        ctx2.moveTo(s*0.48, s*y); ctx2.lineTo(s*0.65, s*y);
+      });
+      ctx2.stroke();
+    } else {
+      ctx2.beginPath();
+      ctx2.arc(0, -s*0.12, s*0.48, Math.PI*0.78, Math.PI*0.22, false);
+      ctx2.lineTo(s*0.24, s*0.48); ctx2.lineTo(-s*0.24, s*0.48); ctx2.closePath(); ctx2.stroke();
+      ctx2.beginPath(); ctx2.moveTo(-s*0.2, s*0.72); ctx2.lineTo(s*0.2, s*0.72); ctx2.stroke();
+    }
+    ctx2.restore();
+  }
+
+  function renderFrame(now) {
+    const wrap = document.getElementById('stageWrap');
+    const rect = wrap.getBoundingClientRect();
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const cw = Math.max(300, Math.floor(rect.width));
+    const ch = Math.max(260, Math.floor(rect.height));
+
+    if (glCanvas.width !== cw * dpr || glCanvas.height !== ch * dpr) {
+      glCanvas.width = cw * dpr; glCanvas.height = ch * dpr;
+      ovCanvas.width = cw * dpr; ovCanvas.height = ch * dpr;
+    }
+
+    cam.yaw += (cam.targetYaw - cam.yaw) * 0.14;
+    cam.pitch += (cam.targetPitch - cam.pitch) * 0.14;
+    cam.dist += (cam.targetDist - cam.dist) * 0.14;
+    cam.explode += (cam.targetExplode - cam.explode) * 0.12;
+    for (let k = 0; k < 3; k++) cam.targetPos[k] += (cam.aimPos[k] - cam.targetPos[k]) * 0.12;
+
+    for (let i = 0; i < 4; i++) {
+      fw.glow[i] += ((fw.lights[i] ? 1 : 0) - fw.glow[i]) * 0.18;
+      fw.tapRipple[i] = Math.max(0, fw.tapRipple[i] - 0.045);
+    }
+
+    if (fw.wifiOnline && !fw.blynkConnected && fw.connectingUntilMs > 0 && now >= fw.connectingUntilMs) {
+      fw.blynkConnected = true;
+      fw.connectingUntilMs = 0;
+      appendSerial('[Blynk] Connected! Pushing ESP32 local state -> Blynk Cloud.');
+      syncAllToBlynk(now);
+    }
+    if (fw.blynkConnected && (now - fw.lastEnergyPushMs) >= 1000) {
+      fw.lastEnergyPushMs = now;
+      const wh = computeTotalEnergyWh(now);
+      if (Math.abs(wh - fw.lastPushedWh) >= 0.001) {
+        fw.blynkViewEnergyWh = wh;
+        fw.lastPushedWh = wh;
+      }
+    }
+    if (fw.lights.some(Boolean) && (now - fw.lastUiTickMs) >= 250) {
+      fw.lastUiTickMs = now;
+      renderDashboard();
+    }
+
+    fw.statusLedOn = fw.blynkConnected ? true : (Math.floor(now / 500) % 2 === 0);
+    if (!fw.blynkConnected) {
+      document.getElementById('gpio2LedHud').className = fw.statusLedOn
+        ? 'w-2 h-2 rounded-full bg-sky-400 shadow-[0_0_8px_#38bdf8]'
+        : 'w-2 h-2 rounded-full bg-slate-600';
+    }
+
+    const eye = [
+      cam.targetPos[0] + cam.dist * Math.cos(cam.pitch) * Math.sin(cam.yaw),
+      cam.targetPos[1] + cam.dist * Math.sin(cam.pitch),
+      cam.targetPos[2] + cam.dist * Math.cos(cam.pitch) * Math.cos(cam.yaw)
+    ];
+    const proj = m4Perspective(40 * Math.PI / 180, cw / ch, 8, 3200);
+    const view = m4LookAt(eye, cam.targetPos, [0, 1, 0]);
+    const vp = m4Mul(proj, view);
+
+    const roomIllum = fw.glow[0] * 0.24 + fw.glow[1] * 0.24 + fw.glow[2] * 0.22 + fw.glow[3] * 0.45;
+    gl.viewport(0, 0, cw * dpr, ch * dpr);
+    gl.clearColor(0.032 + roomIllum * 0.04, 0.044 + roomIllum * 0.048, 0.072 + roomIllum * 0.062, 1.0);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthFunc(gl.LEQUAL);
+    gl.disable(gl.CULL_FACE);
+
+    gl.uniform3fv(loc.uCamPos, eye);
+    gl.uniform1f(loc.uRoomDim, cam.viewMode === 'room' ? roomIllum : Math.max(0.82, roomIllum));
+    gl.uniform3fv(loc.uLightPos, new Float32Array([-175,-56,20, -105,102,24, 176,14,-36, 132,134,28]));
+    gl.uniform3fv(loc.uLightCol, new Float32Array([1.0,0.80,0.45, 0.84,0.94,1.0, 1.0,0.50,0.18, 1.0,0.94,0.82]));
+    gl.uniform1fv(loc.uLightInt, new Float32Array([fw.glow[0]*2.5, fw.glow[1]*2.3, fw.glow[2]*2.6, fw.glow[3]*2.8]));
+    gl.uniform3fv(loc.uLightDir, new Float32Array([0.18,-0.96,0.10, 0,-1,0, -0.6,0,-0.8, 0,-1,0]));
+    gl.uniform1fv(loc.uLightCone, new Float32Array([0.52, 0.42, -1.0, -1.0]));
+
+    const opaque = [];
+    const transparent = [];
+    const ex = cam.explode;
+    const net = cam.activeNet;
+    const showRoom = (cam.viewMode === 'room' && ex < 0.22);
+
+    function addO(mesh, model, mat) { opaque.push({ mesh, model, mat }); }
+    function addT(mesh, model, mat, sortPos) {
+      const distSq = (sortPos[0]-eye[0])**2 + (sortPos[1]-eye[1])**2 + (sortPos[2]-eye[2])**2;
+      transparent.push({ mesh, model, mat, distSq });
+    }
+    const wire = (pts, r, col, tag, live = false) => addWire(opaque, transparent, eye, pts, r, col, tag, net, live);
+
+    // -----------------------------------------------------------------------
+    // A. Architectural Room Corner + Oak Desk + 4 Curved Room Lights
+    // -----------------------------------------------------------------------
+    if (showRoom) {
+      addO(meshes.box, m4Box(0, 25, -56, 580, 330, 8), { color: [0.34, 0.37, 0.44], roughness: 0.92, matType: 2 });
+      addO(meshes.box, m4Box(-286, 25, 36, 8, 330, 192), { color: [0.31, 0.34, 0.41], roughness: 0.92, matType: 2 });
+      addO(meshes.box, m4Box(0, 186, 36, 580, 8, 192), { color: [0.38, 0.40, 0.45], roughness: 0.95, matType: 2 });
+      addO(meshes.box, m4Box(0, -130, -51, 574, 12, 3), { color: [0.22, 0.24, 0.28], roughness: 0.65 });
+      addO(meshes.box, m4Box(0, -142, 32, 560, 14, 172), { color: [0.46, 0.31, 0.20], roughness: 0.42, matType: 1 });
+      addO(meshes.box, m4Box(-245, -185, 95, 12, 80, 12), { color: [0.10, 0.11, 0.14], roughness: 0.4, metallic: 0.6 });
+      addO(meshes.box, m4Box(245, -185, 95, 12, 80, 12), { color: [0.10, 0.11, 0.14], roughness: 0.4, metallic: 0.6 });
+      addO(meshes.box, m4Box(-20, -134.2, 42, 190, 1.8, 86), { color: [0.11, 0.13, 0.17], roughness: 0.85 });
+      addO(meshes.box, m4TRS(55, -130.5, 45, 0, 0.22, 0, 56, 6, 74), { color: [0.15, 0.26, 0.42], roughness: 0.72 });
+      addO(meshes.box, m4TRS(55, -130.5, 45, 0, 0.22, 0, 54, 4.4, 72), { color: [0.85, 0.83, 0.78], roughness: 0.8 });
+      addO(meshes.cyl, m4Box(-100, -123, 52, 22, 24, 22), { color: [0.78, 0.76, 0.72], roughness: 0.22 });
+      addO(meshes.cyl, m4Box(-100, -112.5, 52, 18, 2, 18), { color: [0.14, 0.08, 0.05], roughness: 0.15 });
+      addO(meshes.box, m4Box(178, -68, -28, 118, 7, 46), { color: [0.46, 0.31, 0.20], roughness: 0.42, matType: 1 });
+      addO(meshes.cyl, m4Box(205, -54, -26, 20, 20, 20), { color: [0.72, 0.42, 0.30], roughness: 0.78 });
+      addO(meshes.sphere, m4Box(205, -40, -26, 24, 18, 24), { color: [0.18, 0.42, 0.22], roughness: 0.8 });
+
+      // L1: Desk Lamp
+      addO(meshes.cyl, m4Box(-212, -131, 18, 46, 8, 46), { color: [0.12, 0.13, 0.16], roughness: 0.35, metallic: 0.7 });
+      wire([[-212,-128,18],[-228,-82,12],[-186,-42,18]], 3.2, [0.55,0.58,0.64], 'all');
+      addO(meshes.sphere, m4Box(-228, -82, 12, 10, 10, 10), { color: [0.72, 0.58, 0.32], roughness: 0.3, metallic: 0.85 });
+      addO(meshes.shadeCone, m4TRS(-178, -48, 20, 0, 0, -0.35, 38, 28, 38), { color: [0.13, 0.14, 0.18], roughness: 0.38, metallic: 0.5 });
+      addO(meshes.sphere, m4Box(-175, -56, 20, 17, 17, 17), { color: [0.95,0.90,0.75], emissive: [fw.glow[0]*2.4, fw.glow[0]*1.85, fw.glow[0]*0.85], roughness: 0.15 });
+
+      // L2: Study Pendant
+      addO(meshes.cyl, m4Box(-105, 180, 24, 26, 8, 26), { color: [0.14, 0.15, 0.19], roughness: 0.4, metallic: 0.6 });
+      wire([[-105,180,24],[-105,120,24]], 1.8, [0.16,0.18,0.22], 'all');
+      addO(meshes.dome, m4Box(-105, 105, 24, 52, 34, 52), { color: [0.17, 0.19, 0.24], roughness: 0.32, metallic: 0.55 });
+      addO(meshes.sphere, m4Box(-105, 102, 24, 20, 18, 20), { color: [0.92,0.96,1.0], emissive: [fw.glow[1]*1.9, fw.glow[1]*2.25, fw.glow[1]*2.5], roughness: 0.12 });
+
+      // L3: Relax Wall Cove
+      addO(meshes.box, m4Box(176, 14, -49, 12, 134, 8), { color: [0.13, 0.15, 0.19], roughness: 0.35, metallic: 0.7 });
+      addO(meshes.cyl, m4Box(176, 14, -42, 8, 126, 8), { color: [0.60,0.46,0.36], emissive: [fw.glow[2]*2.4, fw.glow[2]*1.15, fw.glow[2]*0.35], roughness: 0.25 });
+
+      // L4: Main Ceiling Frosted Globe
+      addO(meshes.cyl, m4Box(132, 179, 28, 28, 8, 28), { color: [0.72, 0.58, 0.34], roughness: 0.28, metallic: 0.85 });
+      wire([[132,179,28],[132,148,28]], 2.2, [0.72,0.58,0.34], 'all');
+      addO(meshes.sphere, m4Box(132, 134, 28, 34, 34, 34), { color: [0.88,0.86,0.82], emissive: [fw.glow[3]*2.5, fw.glow[3]*2.35, fw.glow[3]*1.9], roughness: 0.2 });
+    }
+
+    // -----------------------------------------------------------------------
+    // B. Layer 1: Mechanically Accurate 3D-Printed PLA Box (160x110x50 mm, 3mm wall)
+    //    Inner cavity: X[-77..+77] (154mm), Y[-77..+27] (104mm), Z[-47..0] (47mm)
+    // -----------------------------------------------------------------------
+    const boxMat = { color: [0.19, 0.22, 0.27], roughness: 0.68, matType: 5, alpha: cam.xray ? 0.20 : 1.0 };
+    const pushBoxPart = (cx, cy, cz, sx, sy, sz, mat = boxMat) => {
+      const m = m4Box(cx, cy, cz, sx, sy, sz);
+      if ((mat.alpha ?? 1) < 0.99) addT(meshes.box, m, mat, [cx, cy, cz]);
+      else addO(meshes.box, m, mat);
+    };
+
+    pushBoxPart(0, -25, -48.5, 160, 110, 3);       // Back wall (-50..-47)
+    pushBoxPart(0, 28.5, -25, 160, 3, 50);         // Top wall (+27..+30)
+    pushBoxPart(0, -78.5, -25, 160, 3, 50);        // Bottom wall (-80..-77)
+    pushBoxPart(-78.5, -25, -25, 3, 104, 50);      // Left wall (-80..-77)
+    pushBoxPart(78.5, -25, -25, 3, 104, 50);       // Right wall (+77..+80)
+
+    // 4 Corner M3 Faceplate Bosses + Brass Heat-Set Threaded Inserts
+    [[-71, 21], [71, 21], [-71, -71], [71, -71]].forEach(([bx, by]) => {
+      const mBoss = m4TRS(bx, by, -24, Math.PI / 2, 0, 0, 10, 46, 10);
+      if (cam.xray) addT(meshes.cyl, mBoss, boxMat, [bx, by, -24]);
+      else addO(meshes.cyl, mBoss, boxMat);
+      addO(meshes.cyl, m4TRS(bx, by, -2.5, Math.PI / 2, 0, 0, 5.2, 5, 5.2), { color: [0.82, 0.64, 0.26], roughness: 0.26, metallic: 0.9 });
+    });
+
+    // Two Bottom 12mm Rubber Cable Grommets:
+    // Left (X=-52): 230V AC Mains Input | Right (X=+22): 4x Switched Live + Common Neutral Load Output
+    addO(meshes.cyl, m4Box(-52, -80, -34, 14, 4, 14), { color: [0.08, 0.09, 0.11], roughness: 0.85 });
+    addO(meshes.cyl, m4Box(22, -80, -34, 16, 4, 16), { color: [0.08, 0.09, 0.11], roughness: 0.85 });
+    // Mains Input Cord & Load Output Conduit Bundle
+    wire([[-52,-80,-34],[-52,-106,-34],[-58,-132,-38]], 3.6, [0.13,0.14,0.17], 'ac');
+    wire([[22,-80,-34],[22,-106,-34],[30,-132,-38]], 4.0, [0.16,0.18,0.22], 'ac');
+
+    // Internal Safety-Yellow HV / LV Isolation Barrier Wall at X = -20 (with top 10mm DC notch & bottom AC pass-slot)
+    pushBoxPart(-20, -24, -27, 2.6, 80, 40, { color: [0.88, 0.66, 0.08], roughness: 0.55, alpha: cam.xray ? 0.45 : 1.0 });
+
+    // -----------------------------------------------------------------------
+    // C. Layer 2: Electrically & Mechanically Accurate Internals (on 4mm Standoffs!)
+    //    Back inner wall is Z = -47; Standoffs = 4mm (-47..-43); PCBs = 2mm (-43..-41)
+    // -----------------------------------------------------------------------
+    const zEl = ex * 44;
+    const zPcb = -42 + zEl; // PCB center Z (front copper surface at -41 + zEl)
+
+    // Helper: 4mm M3 Brass/Nylon PCB Standoffs
+    function addStandoffs(coords, col = [0.78, 0.62, 0.26]) {
+      coords.forEach(([sx, sy]) => {
+        addO(meshes.cyl, m4TRS(sx, sy, -45 + zEl, Math.PI / 2, 0, 0, 4.2, 4, 4.2), { color: col, roughness: 0.35, metallic: 0.7 });
+      });
+    }
+
+    // === ZONE 1 (LEFT HV COMPARTMENT, X = -74..-24): 230V AC Protection + HLK-PM01 Perfboard ===
+    // 48 x 88 mm Green Perfboard on 4 standoffs
+    addStandoffs([[-70, 14], [-28, 14], [-70, -64], [-28, -64]], [0.88, 0.88, 0.85]);
+    addO(meshes.box, m4Box(-49, -25, zPcb, 48, 86, 2.0), { color: [0.10, 0.36, 0.18], roughness: 0.55, matType: 4 });
+
+    // 1) 2-Pin AC Mains Input Screw Terminal Block (Bottom-Left: L Brown on left, N Blue on right)
+    addO(meshes.box, m4Box(-52, -62, zPcb + 5.5, 16, 9, 9.5), { color: [0.08, 0.46, 0.72], roughness: 0.45 });
+    addO(meshes.cyl, m4TRS(-55.5, -62, zPcb + 10.5, Math.PI / 2, 0, 0, 2.8, 1.4, 2.8), { color: [0.82, 0.75, 0.40], roughness: 0.25, metallic: 0.9 }); // L screw
+    addO(meshes.cyl, m4TRS(-48.5, -62, zPcb + 10.5, Math.PI / 2, 0, 0, 2.8, 1.4, 2.8), { color: [0.82, 0.75, 0.40], roughness: 0.25, metallic: 0.9 }); // N screw
+
+    // 2) 1A Slow-Blow Glass Cartridge Fuse (5x20mm) IN SERIES with Live (L)
+    addO(meshes.box, m4Box(-65, -45, zPcb + 3.5, 3, 6, 5), { color: [0.78, 0.80, 0.85], roughness: 0.25, metallic: 0.9 }); // Fuse clip L
+    addO(meshes.box, m4Box(-47, -45, zPcb + 3.5, 3, 6, 5), { color: [0.78, 0.80, 0.85], roughness: 0.25, metallic: 0.9 }); // Fuse clip R
+    addO(meshes.cyl, m4TRS(-56, -45, zPcb + 5.0, 0, 0, Math.PI / 2, 5.0, 18, 5.0), { color: [0.82, 0.88, 0.92], roughness: 0.12, metallic: 0.25 });
+    addO(meshes.cyl, m4TRS(-63.5, -45, zPcb + 5.0, 0, 0, Math.PI / 2, 5.6, 3.8, 5.6), { color: [0.84, 0.86, 0.90], roughness: 0.2, metallic: 0.92 });
+    addO(meshes.cyl, m4TRS(-48.5, -45, zPcb + 5.0, 0, 0, Math.PI / 2, 5.6, 3.8, 5.6), { color: [0.84, 0.86, 0.90], roughness: 0.2, metallic: 0.92 });
+
+    // 3) Blue 10D471K MOV Disc ACROSS Fused Live (L) & Neutral (N) (AFTER Fuse!)
+    addO(meshes.cyl, m4TRS(-35, -45, zPcb + 6.0, Math.PI / 2, 0, 0, 10, 3.8, 10), { color: [0.10, 0.36, 0.86], roughness: 0.32 });
+
+    // 4) HLK-PM01 AC-DC 5V 600mA Module (Real 34 x 20 x 15 mm, vertical: AC pins bottom, +Vo/-Vo top!)
+    addO(meshes.box, m4Box(-49, -18, zPcb + 8.5, 20, 34, 15), { color: [0.09, 0.10, 0.13], roughness: 0.32 });
+    // White subtle top border stripe showing orientation (DC side = Top)
+    addO(meshes.box, m4Box(-49, -2.5, zPcb + 16.2, 17, 1.6, 0.4), { color: [0.82, 0.85, 0.90], roughness: 0.5 });
+
+    // 5) 5V Bulk Filter Capacitors across HLK-PM01 +Vo & -Vo (Top of Perfboard)
+    // 470uF 16V Electrolytic Cap (Black cylinder + silver polarity stripe + silver top vent)
+    addO(meshes.cyl, m4TRS(-56, 8, zPcb + 7.5, Math.PI / 2, 0, 0, 9.0, 13, 9.0), { color: [0.07, 0.09, 0.13], roughness: 0.28 });
+    addO(meshes.cyl, m4TRS(-56, 8, zPcb + 14.2, Math.PI / 2, 0, 0, 8.2, 0.8, 8.2), { color: [0.85, 0.87, 0.91], roughness: 0.18, metallic: 0.92 });
+    addO(meshes.box, m4Box(-51.6, 8, zPcb + 7.5, 1.2, 2.2, 12), { color: [0.82, 0.85, 0.90], roughness: 0.4 }); // Cathode (-) stripe
+    // 100nF Yellow Ceramic Decoupling Cap right beside it
+    addO(meshes.sphere, m4Box(-42, 8, zPcb + 4.5, 5.2, 6.0, 2.8), { color: [0.92, 0.72, 0.14], roughness: 0.35 });
+
+    // === ZONE 2 (BOTTOM-RIGHT): 4-Channel 5V Optocoupler Relay Module (75 x 54 mm) ===
+    // Positioned X = -14 .. +61 (center X = +23.5), Y = -73 .. -19 (center Y = -46)
+    addStandoffs([[-10, -23], [57, -23], [-10, -69], [57, -69]]);
+    addO(meshes.box, m4Box(23.5, -46, zPcb, 75, 54, 2.0), { color: [0.60, 0.09, 0.10], roughness: 0.45, matType: 6 });
+
+    for (let i = 0; i < 4; i++) {
+      const rx = -3.5 + i * 18;
+      // Glossy Blue Songle SRD-05VDC-SL-C Relay (15.5 x 19 x 15.5 mm)
+      addO(meshes.box, m4Box(rx, -43, zPcb + 8.8, 15.4, 19.0, 15.5), { color: [0.05, 0.44, 0.82], roughness: 0.22 });
+      // White top silkscreen accent bar on each relay
+      addO(meshes.box, m4Box(rx, -43, zPcb + 16.7, 11, 2.2, 0.4), { color: [0.85, 0.90, 0.96], roughness: 0.5 });
+
+      // Green 3-Pin AC Screw Terminal Block along BOTTOM edge (NO | COM | NC)
+      addO(meshes.box, m4Box(rx, -64, zPcb + 5.8, 15.2, 10.5, 10.0), { color: [0.07, 0.52, 0.27], roughness: 0.52 });
+      for (let t = -1; t <= 1; t++) {
+        // t=-1: NO (Switched Output), t=0: COM (AC Live Bus), t=+1: NC (Unused)
+        addO(meshes.cyl, m4TRS(rx + t * 4.5, -64, zPcb + 11.0, Math.PI / 2, 0, 0, 2.6, 1.2, 2.6), { color: [0.84, 0.76, 0.40], roughness: 0.24, metallic: 0.9 });
+      }
+
+      // Black PC817 4-Pin Optocoupler IC (Optical isolation between ESP32 and 5V coils!)
+      addO(meshes.box, m4Box(rx - 2, -29, zPcb + 2.5, 4.6, 5.4, 3.0), { color: [0.07, 0.08, 0.10], roughness: 0.4 });
+      // Live Channel Indicator SMD LED (Emerald Green when Relay ON!)
+      const rOn = fw.lights[i];
+      addO(meshes.sphere, m4Box(rx + 4.5, -29, zPcb + 2.4, 3.0, 3.0, 3.0), {
+        color: rOn ? [0.22, 0.96, 0.45] : [0.16, 0.24, 0.16],
+        emissive: rOn ? [0.18, 2.1, 0.55] : [0, 0, 0],
+        roughness: 0.18
+      });
+    }
+    // 6-Pin Male Control Header on TOP edge of Relay PCB (GND, IN1, IN2, IN3, IN4, VCC)
+    addO(meshes.box, m4Box(22, -21.5, zPcb + 3.5, 18, 2.8, 5.5), { color: [0.08, 0.09, 0.11], roughness: 0.5 });
+    // JD-VCC / VCC Yellow Shunt Jumper on Right edge
+    addO(meshes.box, m4Box(56, -29, zPcb + 4.2, 3.2, 6.2, 6.0), { color: [0.92, 0.78, 0.12], roughness: 0.4 });
+    // Red Relay Module Power LED (always ON when HLK-PM01 supplies 5V)
+    addO(meshes.sphere, m4Box(56, -37, zPcb + 2.4, 2.6, 2.6, 2.6), { color: [1.0, 0.22, 0.20], emissive: [1.5, 0.15, 0.1], roughness: 0.2 });
+
+    // === ZONE 3 (TOP-RIGHT): ESP32-DevKitC V4 (54.4 x 28 mm) ===
+    // Positioned X = -3 .. +51.4 (center X = +24.2), Y = -8 .. +20 (center Y = +6)
+    // Clear of yellow divider (X=-18.5), Relay PCB (top Y=-19), and corner boss (X=+71, Y=+21)!
+    addStandoffs([[-1, 17], [49, 17], [-1, -5], [49, -5]], [0.88, 0.88, 0.85]);
+    addO(meshes.box, m4Box(24.2, 6, zPcb, 54.4, 28.0, 2.0), { color: [0.08, 0.10, 0.14], roughness: 0.45, matType: 6 });
+    // Brushed Aluminum ESP-WROOM-32 RF Shield (Right side, away from AC!)
+    addO(meshes.box, m4Box(35.5, 6, zPcb + 2.8, 18.0, 17.5, 3.4), { color: [0.78, 0.81, 0.86], roughness: 0.22, metallic: 0.92 });
+    // Gold PCB Wi-Fi Meander Antenna at far-right edge (max distance from HV zone)
+    addO(meshes.box, m4Box(48.0, 6, zPcb + 1.3, 6.0, 17.0, 0.7), { color: [0.82, 0.65, 0.22], roughness: 0.28, metallic: 0.88 });
+    // Metallic Micro-USB Port on left end (X = -2, clear of barrier wall for service flashing)
+    addO(meshes.box, m4Box(-1.5, 6, zPcb + 2.6, 5.5, 7.8, 3.2), { color: [0.80, 0.82, 0.86], roughness: 0.2, metallic: 0.94 });
+    // CP2102 USB-UART IC + EN & BOOT tactile switches
+    addO(meshes.box, m4Box(11, 6, zPcb + 1.8, 5.2, 5.2, 1.6), { color: [0.06, 0.06, 0.08], roughness: 0.35 });
+    addO(meshes.box, m4Box(3.5, 11.5, zPcb + 2.2, 3.2, 2.4, 2.0), { color: [0.78, 0.80, 0.84], roughness: 0.3, metallic: 0.8 });
+    addO(meshes.box, m4Box(3.5, 0.5, zPcb + 2.2, 3.2, 2.4, 2.0), { color: [0.78, 0.80, 0.84], roughness: 0.3, metallic: 0.8 });
+    // Dual 19-Pin Female/Male Header Rails (Top = 3V3, 32, 33, 25, 26, VIN; Bottom = GND, 23, 22, 21, 19)
+    addO(meshes.box, m4Box(24.2, 18.0, zPcb + 3.2, 47.0, 2.5, 4.8), { color: [0.10, 0.11, 0.14], roughness: 0.55 });
+    addO(meshes.box, m4Box(24.2, -6.0, zPcb + 3.2, 47.0, 2.5, 4.8), { color: [0.10, 0.11, 0.14], roughness: 0.55 });
+    // Live Red Power LED + Blue GPIO 2 Status LED on ESP32
+    addO(meshes.sphere, m4Box(18.5, 11.5, zPcb + 2.2, 2.4, 2.4, 2.4), { color: [1.0, 0.2, 0.18], emissive: [1.4, 0.15, 0.1], roughness: 0.2 });
+    addO(meshes.sphere, m4Box(18.5, 0.5, zPcb + 2.4, 3.2, 3.2, 3.2), {
+      color: fw.statusLedOn ? [0.22, 0.78, 1.0] : [0.08, 0.14, 0.22],
+      emissive: fw.statusLedOn ? [0.25, 1.35, 2.6] : [0, 0, 0],
+      roughness: 0.15
+    });
+
+    // -----------------------------------------------------------------------
+    // D. Layer 3: 4x TTP223 Capacitive Touch PCBs (15 x 11 mm real size, 2x2 Grid)
+    //    Flush against rear of 3mm acrylic when assembled (explode = 0)!
+    // -----------------------------------------------------------------------
+    const zTouch = -1.8 + ex * 98;
+    const padCoords = [
+      [-35, -3],   // Touch 1 (GPIO 32)
+      [+35, -3],   // Touch 2 (GPIO 33)
+      [-35, -47],  // Touch 3 (GPIO 25)
+      [+35, -47]   // Touch 4 (GPIO 26)
+    ];
+
+    if (!cam.hideFrontForAssembly) {
+      padCoords.forEach(([px, py], i) => {
+        const touched = fw.activeTouchIdx === i;
+        // Real TTP223 red breakout PCB (15 x 15 mm touch area + pin header tail)
+        addO(meshes.box, m4Box(px, py, zTouch, 16, 18, 1.6), { color: [0.68, 0.10, 0.12], roughness: 0.45, matType: 6 });
+        // Circular Copper Capacitive Touch Pad facing the acrylic (+Z)
+        addO(meshes.cyl, m4TRS(px, py + 1.5, zTouch + 1.0, Math.PI / 2, 0, 0, 11.5, 0.5, 11.5), { color: [0.84, 0.54, 0.28], roughness: 0.30, metallic: 0.82 });
+        // 3-Pin Header (VCC, I/O, GND) at bottom of each TTP223 facing inward (-Z)
+        addO(meshes.box, m4Box(px, py - 7.0, zTouch - 2.2, 7.6, 2.4, 3.4), { color: [0.10, 0.11, 0.13], roughness: 0.5 });
+        // Live Red SMD Feedback LED (lights up when finger touches acrylic)
+        addO(meshes.sphere, m4Box(px + 5.2, py - 5.2, zTouch + 1.2, 2.4, 2.4, 2.4), {
+          color: touched ? [1.0, 0.25, 0.22] : [0.35, 0.08, 0.08],
+          emissive: touched ? [2.8, 0.3, 0.2] : [0, 0, 0],
+          roughness: 0.2
+        });
+      });
+    }
+
+    // -----------------------------------------------------------------------
+    // E. ELECTRICALLY ACCURATE 3D WIRING HARNESSES (1:1 with docs/WIRING_AND_PINOUT.md)
+    // -----------------------------------------------------------------------
+    const zW = zPcb + 6.5;
+
+    // 1) 230V AC MAINS CIRCUIT (18 AWG Insulated — Brown=Live, Blue=Neutral, Orange/Gold=Switched NO)
+    const brownL = [0.58, 0.28, 0.10];
+    const blueN  = [0.12, 0.42, 0.88];
+    const switchedCol = [0.95, 0.52, 0.14];
+
+    // Mains Cord -> AC Input Terminal Block (L=-55.5, N=-48.5)
+    wire([[-54,-78,-34], [-55.5,-70,zW], [-55.5,-62,zW]], 1.45, brownL, 'ac', true);
+    wire([[-50,-78,-34], [-48.5,-70,zW], [-48.5,-62,zW]], 1.45, blueN,  'ac', false);
+    // Live (L) -> SERIES through 1A Fuse (left clip -64 -> right clip -48)
+    wire([[-55.5,-62,zW], [-64,-54,zW], [-64,-45,zW]], 1.4, brownL, 'ac', true);
+    // Fused Live -> MOV (after fuse!) & HLK-PM01 AC1 Pin
+    wire([[-48,-45,zW], [-39,-45,zW], [-39,-36,zW], [-53,-35,zW]], 1.4, brownL, 'ac', true);
+    // Neutral (N) -> MOV (other side) & HLK-PM01 AC2 Pin
+    wire([[-48.5,-62,zW], [-32,-56,zW], [-32,-45,zW], [-45,-35,zW]], 1.4, blueN, 'ac', false);
+
+    // AC Live (L) Bus from Fused Live -> Bottom Channel -> Relay 1..4 COM (middle screw t=0) Daisy Chain!
+    wire([[-48,-45,zW], [-44,-72,zW], [-20,-73,zW], [-3.5,-71,zW], [-3.5,-64,zW+3]], 1.45, brownL, 'ac', true);
+    for (let i = 0; i < 3; i++) {
+      const rx1 = -3.5 + i * 18, rx2 = -3.5 + (i + 1) * 18;
+      wire([[rx1,-64,zW+3.5], [(rx1+rx2)*0.5,-71,zW+3.5], [rx2,-64,zW+3.5]], 1.4, brownL, 'ac', true);
+    }
+    // 4x Switched Live Outputs from Relay NO (left screw t=-1 = rx - 4.5) -> Right Output Grommet (X=22, Y=-78)
+    for (let i = 0; i < 4; i++) {
+      const noX = -3.5 + i * 18 - 4.5;
+      wire([[noX,-64,zW+3.5], [noX,-73,zW+1], [20 + i*1.2, -77, -34]], 1.25, switchedCol, 'ac', fw.lights[i]);
+    }
+    // Common Neutral (N) Bypass straight from AC Neutral Terminal -> Output Grommet (NEVER switched!)
+    wire([[-48.5,-62,zW], [-48.5,-74,zW-1], [-20,-75,zW-1], [26,-75,zW-1], [25,-78,-34]], 1.45, blueN, 'ac', false);
+
+    // 2) 5V & 3.3V LOW-VOLTAGE POWER RAILS (Red=5V, Black=GND, Orange-Cyan=3.3V)
+    const red5V  = [0.88, 0.16, 0.16];
+    const blkGnd = [0.14, 0.15, 0.19];
+    const v33Col = [0.95, 0.65, 0.15];
+
+    // HLK-PM01 +Vo/-Vo (Top of HLK) -> 470uF & 100nF Caps -> Across Top Divider Notch -> ESP32 VIN & Relay VCC
+    wire([[-54, 0, zW], [-56, 8, zW], [-42, 8, zW], [-20, 22, zW+2], [2, 18, zW]], 1.3, red5V, 'power', true);
+    wire([[-44, 0, zW], [-51, 8, zW], [-39, 12, zW], [-20, 19, zW+1], [6, 18, zW]], 1.3, blkGnd, 'power', false);
+    // 5V & GND Branch down to Relay Module Header (VCC=29, GND=15 at Y=-21.5)
+    wire([[2, 18, zW], [14, 18, zW+2], [29, -15, zW+1], [29, -21.5, zW]], 1.2, red5V, 'power', true);
+    wire([[6, 18, zW], [10, -14, zW+1], [15, -21.5, zW]], 1.2, blkGnd, 'power', false);
+
+    // 3) ESP32 GPIO -> RELAY CONTROL WIRES (GPIO 23, 22, 21, 19 -> Relay IN1..IN4)
+    const gpioRelayCols = [[0.14,0.78,0.38], [0.18,0.85,0.48], [0.10,0.70,0.34], [0.24,0.88,0.54]];
+    for (let i = 0; i < 4; i++) {
+      const espPinX = 16 + i * 4.5;  // Bottom ESP32 header: GPIO 23, 22, 21, 19
+      const relInX  = 18 + i * 2.8;  // Relay 6-pin header: IN1..IN4
+      wire([
+        [espPinX, -6.0, zW],
+        [(espPinX + relInX) * 0.5, -13.5, zW + 4.5],
+        [relInX, -21.5, zW]
+      ], 1.05, gpioRelayCols[i], 'gpio', fw.lights[i]);
+    }
+
+    // 4) ESP32 3.3V + GPIOs 32, 33, 25, 26 -> 4x TTP223 Capacitive Touch Sensors (Dynamic flexible harness!)
+    if (!cam.hideFrontForAssembly) {
+      const touchSigCol = [0.16, 0.82, 0.96];
+      // ESP32 3V3 pin (top header X=44) -> TTP223 VCC bus
+      padCoords.forEach(([px, py], i) => {
+        const espTouchX = 22 + i * 4.5; // Top ESP32 header: GPIO 32, 33, 25, 26
+        const midZ = (zW + zTouch) * 0.5;
+        // Touch I/O Signal Wire (Cyan)
+        wire([
+          [espTouchX, 18.0, zW],
+          [(espTouchX + px) * 0.5, (18.0 + py - 7) * 0.5, midZ + 4],
+          [px, py - 7.0, zTouch - 2.5]
+        ], 0.95, touchSigCol, 'gpio', fw.activeTouchIdx === i || fw.lights[i]);
+        // 3.3V Power Feed to each TTP223 VCC (Amber-Gold thin wire)
+        wire([
+          [44, 18.0, zW],
+          [(44 + px - 2.5) * 0.5, (18.0 + py - 7) * 0.5 + 3, midZ],
+          [px - 2.5, py - 7.0, zTouch - 2.5]
+        ], 0.85, v33Col, 'power', false);
+      });
+    }
+
+    // -----------------------------------------------------------------------
+    // F. Layer 4: Laser-Cut 3mm Smoked Acrylic Faceplate + Chamfered Outer Trim Bezel
+    // -----------------------------------------------------------------------
+    const zPlate = 2.0 + ex * 150;
+    if (!cam.hideFrontForAssembly) {
+      const plateAlpha = cam.xray ? 0.26 : 0.86;
+      addT(meshes.box, m4Box(0, -25, zPlate, 158, 108, 3.0), {
+        color: [0.06, 0.08, 0.12], roughness: 0.08, metallic: 0.25, matType: 3, alpha: plateAlpha
+      }, [0, -25, zPlate]);
+
+      padCoords.forEach(([px, py], i) => {
+        const on = fw.lights[i], hov = hoveredPad === i, pressed = fw.activeTouchIdx === i;
+        const padEm = pressed ? [0.95,0.68,0.14] : (on ? [0.10,0.55,0.92] : (hov ? [0.08,0.14,0.22] : [0.02,0.03,0.05]));
+        addO(meshes.box, m4Box(px, py, zPlate + 1.7, 33, 33, 0.5), {
+          color: on ? [0.08,0.26,0.42] : [0.09,0.11,0.16], emissive: padEm, roughness: 0.12, metallic: 0.15
+        });
+      });
+
+      const zTrim = zPlate + 1.2 + ex * 34;
+      const trimMat = { color: [0.14, 0.16, 0.21], roughness: 0.35, metallic: 0.45, alpha: cam.xray ? 0.38 : 1.0 };
+      const pushTrim = (cx, cy, cz, sx, sy, sz) => {
+        const m = m4Box(cx, cy, cz, sx, sy, sz);
+        if (cam.xray) addT(meshes.box, m, trimMat, [cx, cy, cz]);
+        else addO(meshes.box, m, trimMat);
+      };
+      pushTrim(0, 29, zTrim, 166, 6, 6);
+      pushTrim(0, -79, zTrim, 166, 6, 6);
+      pushTrim(-80, -25, zTrim, 6, 102, 6);
+      pushTrim(80, -25, zTrim, 6, 102, 6);
+
+      const zScrew = zPlate + 2.6 + ex * 18;
+      [[-71, 21], [71, 21], [-71, -71], [71, -71]].forEach(([sx, sy]) => {
+        addO(meshes.cyl, m4TRS(sx, sy, zScrew, Math.PI / 2, 0, 0, 5.2, 2.4, 5.2), { color: [0.84, 0.87, 0.92], roughness: 0.22, metallic: 0.95 });
+      });
+    }
+
+    // Render Opaque -> Depth-Sorted Translucent
+    gl.disable(gl.BLEND);
+    gl.depthMask(true);
+    for (const item of opaque) drawMeshObj(item.mesh, item.model, item.mat, vp);
+
+    transparent.sort((a, b) => b.distSq - a.distSq);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.depthMask(false);
+    for (const item of transparent) drawMeshObj(item.mesh, item.model, item.mat, vp);
+    gl.depthMask(true);
+
+    // -----------------------------------------------------------------------
+    // 6. Crisp 2D Overlay Pass (Bloom + Touch Icons + ISTP Engineering Callouts)
+    // -----------------------------------------------------------------------
+    ov.save();
+    ov.scale(dpr, dpr);
+    ov.clearRect(0, 0, cw, ch);
+
+    if (showRoom) {
+      const halos = [
+        { p: [-175,-56,20], g: fw.glow[0], r: 120, col: '255, 208, 110', cone: true,  label: '1 · Desk Lamp' },
+        { p: [-105,102,24], g: fw.glow[1], r: 135, col: '186, 232, 255', cone: true,  label: '2 · Study Pendant' },
+        { p: [176,14,-36],  g: fw.glow[2], r: 155, col: '255, 138, 61',  cone: false, label: '3 · Relax Cove' },
+        { p: [132,134,28],  g: fw.glow[3], r: 210, col: '255, 244, 210', cone: false, label: '4 · Main Ceiling' }
+      ];
+      halos.forEach((h) => {
+        const sp = projectToScreen(vp, h.p, cw, ch);
+        if (!sp) return;
+        const pxScale = 520 / Math.max(120, sp.w);
+        if (h.g > 0.01) {
+          ov.save();
+          ov.globalCompositeOperation = 'screen';
+          if (h.cone) {
+            const coneH = 140 * pxScale, coneW = 86 * pxScale;
+            const cg = ov.createLinearGradient(sp.x, sp.y, sp.x, sp.y + coneH);
+            cg.addColorStop(0, `rgba(${h.col}, ${0.26 * h.g})`);
+            cg.addColorStop(1, `rgba(${h.col}, 0)`);
+            ov.fillStyle = cg;
+            ov.beginPath();
+            ov.moveTo(sp.x - 10*pxScale, sp.y); ov.lineTo(sp.x + 10*pxScale, sp.y);
+            ov.lineTo(sp.x + coneW, sp.y + coneH); ov.lineTo(sp.x - coneW, sp.y + coneH);
+            ov.closePath(); ov.fill();
+          }
+          const rad = Math.max(14, h.r * pxScale * (0.65 + 0.35 * h.g));
+          const rg = ov.createRadialGradient(sp.x, sp.y, 2, sp.x, sp.y, rad);
+          rg.addColorStop(0, `rgba(${h.col}, ${0.72 * h.g})`);
+          rg.addColorStop(0.28, `rgba(${h.col}, ${0.24 * h.g})`);
+          rg.addColorStop(1, `rgba(${h.col}, 0)`);
+          ov.fillStyle = rg;
+          ov.beginPath(); ov.arc(sp.x, sp.y, rad, 0, Math.PI * 2); ov.fill();
+          ov.restore();
+        }
+        if (cam.labelsMode === 'on' || (cam.labelsMode === 'auto' && cam.viewMode === 'room')) {
+          ov.save();
+          ov.font = '600 11px ui-sans-serif, system-ui, sans-serif';
+          ov.textAlign = 'center';
+          ov.fillStyle = h.g > 0.5 ? 'rgba(255,255,255,0.95)' : 'rgba(203,213,225,0.75)';
+          ov.fillText(h.label, sp.x, sp.y + (h.p[1] > 80 ? -24 : 26) * pxScale);
+          ov.restore();
+        }
+      });
+    }
+
+    // Backlit 3D Capacitive Touch Icons + Hit Polygons
+    const newHitPolys = [];
+    if (!cam.hideFrontForAssembly && eye[2] > zPlate - 15) {
+      padCoords.forEach(([px, py], i) => {
+        const s = 17, pz = zPlate + 2.2;
+        const corners = [
+          projectToScreen(vp, [px - s, py - s, pz], cw, ch),
+          projectToScreen(vp, [px + s, py - s, pz], cw, ch),
+          projectToScreen(vp, [px + s, py + s, pz], cw, ch),
+          projectToScreen(vp, [px - s, py + s, pz], cw, ch)
+        ];
+        const center = projectToScreen(vp, [px, py, pz], cw, ch);
+        if (!center || corners.some(c => !c)) return;
+        newHitPolys.push({ ch: i, pts: corners });
+
+        const on = fw.lights[i], pressed = fw.activeTouchIdx === i, hov = hoveredPad === i;
+        const iconScale = Math.max(0.55, Math.min(1.6, 260 / Math.max(120, center.w)));
+
+        ov.save();
+        ov.beginPath();
+        ov.moveTo(corners[0].x, corners[0].y);
+        for (let k = 1; k < 4; k++) ov.lineTo(corners[k].x, corners[k].y);
+        ov.closePath();
+        ov.strokeStyle = pressed ? 'rgba(251,191,36,0.95)' : (on ? 'rgba(125,211,252,0.95)' : (hov ? 'rgba(148,163,184,0.85)' : 'rgba(148,163,184,0.35)'));
+        ov.lineWidth = on || hov || pressed ? 1.8 : 1.0;
+        ov.stroke();
+        ov.restore();
+
+        if (fw.tapRipple[i] > 0.02) {
+          ov.save();
+          const rr = (12 + (1 - fw.tapRipple[i]) * 26) * iconScale;
+          ov.beginPath(); ov.arc(center.x, center.y, rr, 0, Math.PI * 2);
+          ov.strokeStyle = `rgba(125,211,252,${fw.tapRipple[i] * 0.75})`;
+          ov.lineWidth = 2; ov.stroke(); ov.restore();
+        }
+
+        drawPadIcon(ov, i, center.x, center.y - 2 * iconScale, iconScale, pressed ? '#fef08a' : (on ? '#ffffff' : 'rgba(203,213,225,0.85)'));
+        if (iconScale > 0.65) {
+          ov.save();
+          ov.font = `600 ${Math.round(9 * iconScale)}px ui-monospace, monospace`;
+          ov.fillStyle = on ? '#bae6fd' : 'rgba(148,163,184,0.85)';
+          ov.textAlign = 'center';
+          ov.fillText(`${i + 1}`, center.x, center.y + 13 * iconScale);
+          ov.restore();
+        }
+        if (i === 0 && fw.activeTouchIdx === 0 && !fw.touch1LongHandled) {
+          const frac = Math.min(1, (now - fw.touch1PressStart) / LONG_PRESS_MS);
+          ov.save();
+          ov.beginPath();
+          ov.arc(center.x, center.y, 19 * iconScale, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * frac);
+          ov.strokeStyle = '#fbbf24'; ov.lineWidth = 3.5; ov.lineCap = 'round'; ov.stroke(); ov.restore();
+        }
+      });
+    }
+    hitPadPolys = newHitPolys;
+
+    // ISTP Assembly & Electrical Callouts (Shown in Inside Wiring, X-Ray, Exploded, or Labels=ON)
+    const showHwLabels = cam.labelsMode === 'on' || (cam.labelsMode === 'auto' && (cam.xray || cam.hideFrontForAssembly || ex > 0.35));
+    if (showHwLabels) {
+      const callouts = [
+        { p: [-49, -18, zPcb + 16],  dx: -78, dy: -22, text: 'HLK-PM01 (5V 600mA)' },
+        { p: [-56, 8, zPcb + 14],    dx: -72, dy: -36, text: '470µF + 100nF (5V Rail)' },
+        { p: [-56, -45, zPcb + 6],   dx: -76, dy: 12,  text: '1A Fuse (Series L) + 10D471K MOV' },
+        { p: [-20, 14, -18],         dx: -12, dy: -42, text: 'HV / LV Safety Barrier' },
+        { p: [35, 14, zPcb + 5],     dx: 54,  dy: -34, text: 'ESP32 (3V3→Touch, VIN←5V)' },
+        { p: [24, -13, zW + 4],      dx: 76,  dy: -6,  text: 'GPIO 23,22,21,19 → IN1–IN4' },
+        { p: [24, -43, zPcb + 16],   dx: 72,  dy: 8,   text: '4× Songle 5V Relays (Optocoupler)' },
+        { p: [24, -64, zPcb + 11],   dx: 68,  dy: 32,  text: 'COM=Live Bus | NO=Switched Loads' }
+      ];
+      if (!cam.hideFrontForAssembly) {
+        callouts.push({ p: [35, -3, zTouch + 2], dx: 48, dy: -46, text: '4× TTP223 (GPIO 32,33,25,26)' });
+      }
+      ov.save();
+      ov.font = '600 11px ui-sans-serif, system-ui, sans-serif';
+      callouts.forEach((c) => {
+        const sp = projectToScreen(vp, c.p, cw, ch);
+        if (!sp || sp.x < 10 || sp.x > cw - 10 || sp.y < 10 || sp.y > ch - 10) return;
+        const lx = Math.max(12, Math.min(cw - 12, sp.x + c.dx));
+        const ly = Math.max(46, Math.min(ch - 46, sp.y + c.dy));
+        ov.strokeStyle = 'rgba(125, 211, 252, 0.65)';
+        ov.lineWidth = 1.2;
+        ov.beginPath(); ov.moveTo(sp.x, sp.y); ov.lineTo(lx, ly); ov.stroke();
+        ov.fillStyle = '#38bdf8';
+        ov.beginPath(); ov.arc(sp.x, sp.y, 2.8, 0, Math.PI * 2); ov.fill();
+
+        const tw = ov.measureText(c.text).width + 12;
+        const bx = c.dx >= 0 ? lx : lx - tw;
+        const clampedBx = Math.max(8, Math.min(cw - tw - 8, bx));
+        ov.fillStyle = 'rgba(15, 23, 42, 0.88)';
+        ov.strokeStyle = 'rgba(148, 163, 184, 0.42)';
+        ov.beginPath();
+        ov.roundRect ? ov.roundRect(clampedBx, ly - 10, tw, 20, 5) : ov.rect(clampedBx, ly - 10, tw, 20);
+        ov.fill(); ov.stroke();
+        ov.fillStyle = '#f1f5f9';
+        ov.textAlign = 'left'; ov.textBaseline = 'middle';
+        ov.fillText(c.text, clampedBx + 6, ly);
+      });
+      ov.restore();
+    }
+
+    ov.restore();
+    requestAnimationFrame(renderFrame);
+  }
+
+  // =========================================================================
+  // 6. Pointer Hit-Testing & Controls
+  // =========================================================================
+  function pointInQuad(px, py, pts) {
+    let inside = false;
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+      const xi = pts[i].x, yi = pts[i].y, xj = pts[j].x, yj = pts[j].y;
+      if (((yi > py) !== (yj > py)) && (px < (xj - xi) * (py - yi) / ((yj - yi) || 1e-6) + xi)) inside = !inside;
+    }
+    return inside;
+  }
+  function findPadAt(clientX, clientY) {
+    const r = glCanvas.getBoundingClientRect();
+    const x = clientX - r.left, y = clientY - r.top;
+    for (let i = hitPadPolys.length - 1; i >= 0; i--) {
+      if (pointInQuad(x, y, hitPadPolys[i].pts)) return hitPadPolys[i].ch;
+    }
+    return -1;
+  }
+
+  let longPressTimer = null;
+  function beginTouchPadPress(ch) {
+    fw.activeTouchIdx = ch;
+    playTouchBeep(false);
+    document.getElementById('holdBadge').classList.toggle('hidden', ch !== 0);
+    if (ch === 0) {
+      fw.touch1PressStart = nowMs();
+      fw.touch1LongHandled = false;
+      clearTimeout(longPressTimer);
+      longPressTimer = setTimeout(() => {
+        if (fw.activeTouchIdx === 0 && !fw.touch1LongHandled) {
+          fw.touch1LongHandled = true;
+          playTouchBeep(true);
+          document.getElementById('holdBadge').textContent = 'All Lights -> OFF!';
+          appendSerial('[Touch 1 Long Press] All Lights -> OFF');
+          setAllLights(false, true, 'Long Press');
+        }
+      }, LONG_PRESS_MS);
+    } else {
+      setSingleLight(ch, !fw.lights[ch], true, `Touch ${ch + 1}`);
+    }
+  }
+  function endTouchPadPress() {
+    clearTimeout(longPressTimer);
+    if (fw.activeTouchIdx === 0 && !fw.touch1LongHandled) setSingleLight(0, !fw.lights[0], true, 'Touch 1');
+    fw.activeTouchIdx = -1;
+    const badge = document.getElementById('holdBadge');
+    badge.classList.add('hidden');
+    badge.textContent = 'Holding Touch 1 (2s All Off)...';
+  }
+
+  glCanvas.addEventListener('pointerdown', (e) => {
+    const pad = findPadAt(e.clientX, e.clientY);
+    glCanvas.setPointerCapture(e.pointerId);
+    if (pad >= 0) beginTouchPadPress(pad);
+    else { cam.dragging = true; cam.lastX = e.clientX; cam.lastY = e.clientY; glCanvas.style.cursor = 'grabbing'; }
+  });
+  glCanvas.addEventListener('pointermove', (e) => {
+    if (cam.dragging) {
+      cam.targetYaw -= (e.clientX - cam.lastX) * 0.0075;
+      cam.targetPitch = Math.max(-0.75, Math.min(0.95, cam.targetPitch + (e.clientY - cam.lastY) * 0.0065));
+      cam.lastX = e.clientX; cam.lastY = e.clientY;
+      return;
+    }
+    hoveredPad = fw.activeTouchIdx >= 0 ? fw.activeTouchIdx : findPadAt(e.clientX, e.clientY);
+    glCanvas.style.cursor = hoveredPad >= 0 ? 'pointer' : 'grab';
+  });
+  function releasePointer() {
+    if (fw.activeTouchIdx >= 0) endTouchPadPress();
+    cam.dragging = false;
+    glCanvas.style.cursor = hoveredPad >= 0 ? 'pointer' : 'grab';
+  }
+  glCanvas.addEventListener('pointerup', releasePointer);
+  glCanvas.addEventListener('pointercancel', releasePointer);
+  glCanvas.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    cam.targetDist = Math.max(135, Math.min(860, cam.targetDist + e.deltaY * 0.45));
+  }, { passive: false });
+
+  document.querySelectorAll('.view-btn').forEach((btn) => btn.addEventListener('click', () => setViewPreset(btn.dataset.view)));
+  document.querySelectorAll('.net-btn').forEach((btn) => btn.addEventListener('click', () => setActiveNet(btn.dataset.net)));
+
+  document.getElementById('explodeSlider').addEventListener('input', (e) => {
+    cam.targetExplode = parseInt(e.target.value, 10) / 100;
+    if (cam.targetExplode > 0.25 && cam.viewMode === 'room') {
+      cam.aimPos = [0, -25, 45]; cam.targetDist = 380;
+    }
+  });
+  document.getElementById('labelsBtn').addEventListener('click', (e) => {
+    const order = ['auto', 'on', 'off'];
+    cam.labelsMode = order[(order.indexOf(cam.labelsMode) + 1) % order.length];
+    e.currentTarget.textContent = `Labels: ${cam.labelsMode[0].toUpperCase() + cam.labelsMode.slice(1)}`;
+  });
+  document.getElementById('soundBtn').addEventListener('click', (e) => {
+    soundEnabled = !soundEnabled;
+    e.currentTarget.textContent = soundEnabled ? 'Sound: ON' : 'Sound: OFF';
+    e.currentTarget.className = soundEnabled
+      ? 'px-2.5 py-1.5 rounded-lg border border-sky-500/40 bg-sky-500/10 text-sky-400 font-medium transition cursor-pointer'
+      : 'px-2.5 py-1.5 rounded-lg border border-[var(--border,rgba(148,163,184,0.25))] muted-txt font-medium transition cursor-pointer';
+  });
+  document.getElementById('resetCamBtn').addEventListener('click', () => setViewPreset(cam.viewMode));
+  document.getElementById('zoomInBtn').addEventListener('click', () => { cam.targetDist = Math.max(135, cam.targetDist - 50); });
+  document.getElementById('zoomOutBtn').addEventListener('click', () => { cam.targetDist = Math.min(860, cam.targetDist + 50); });
+  document.getElementById('wifiBtn').addEventListener('click', () => setWifiOnline(!fw.wifiOnline));
+  document.getElementById('rebootBtn').addEventListener('click', rebootEsp32);
+
+  document.querySelectorAll('.blynk-ch-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (!fw.blynkConnected) { pulseBlynkCard('Offline'); return; }
+      const ch = parseInt(btn.dataset.ch, 10);
+      setSingleLight(ch, !fw.lights[ch], true, 'Blynk');
+    });
+  });
+  document.getElementById('blynkMasterBtn').addEventListener('click', () => {
+    if (!fw.blynkConnected) { pulseBlynkCard('Offline'); return; }
+    setAllLights(!areAllOn(), true, 'Blynk Master');
+  });
+  document.querySelectorAll('.scene-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (!fw.blynkConnected) { pulseBlynkCard('Offline'); return; }
+      applyScene(parseInt(btn.dataset.scene, 10), true, 'Blynk Scene');
+    });
+  });
+  document.getElementById('serialForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const input = document.getElementById('serialInput');
+    handleSerialCli(input.value);
+    input.value = '';
+  });
+  document.querySelectorAll('.cli-chip').forEach((btn) => btn.addEventListener('click', () => handleSerialCli(btn.dataset.cli)));
+  document.getElementById('clearSerialBtn').addEventListener('click', () => { document.getElementById('serialLog').textContent = ''; });
+
+  window.addEventListener('keydown', (e) => {
+    if (document.activeElement === document.getElementById('serialInput')) return;
+    if (['1', '2', '3', '4'].includes(e.key)) {
+      const ch = parseInt(e.key, 10) - 1;
+      playTouchBeep(false);
+      setSingleLight(ch, !fw.lights[ch], true, `Touch ${ch + 1}`);
+    } else if (e.key.toLowerCase() === 'r') setViewPreset('room');
+  });
+
+  document.getElementById('demoOfflineSyncBtn').addEventListener('click', () => {
+    setWifiOnline(false);
+    setTimeout(() => { playTouchBeep(false); setSingleLight(1, !fw.lights[1], true, 'Touch 2'); }, 450);
+    setTimeout(() => { playTouchBeep(false); setSingleLight(2, !fw.lights[2], true, 'Touch 3'); }, 950);
+    setTimeout(() => setWifiOnline(true), 1700);
+  });
+  document.getElementById('demoLongPressBtn').addEventListener('click', () => {
+    if (!fw.lights.some(Boolean)) applyScene(3, true, 'Blynk Scene');
+    setTimeout(() => beginTouchPadPress(0), 350);
+    setTimeout(() => { if (fw.activeTouchIdx === 0) endTouchPadPress(); }, LONG_PRESS_MS + 150);
+  });
+
+  window.addEventListener('themechange', renderDashboard);
+
+  printBootBanner();
+  setActiveNet('all');
+  setViewPreset('room');
+  renderDashboard();
+  requestAnimationFrame(renderFrame);
+})();
+</script>
+</body>
+</html>
